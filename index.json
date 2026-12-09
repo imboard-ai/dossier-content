@@ -998,7 +998,7 @@
     {
       "name": "imboard-ai/git/watch-task",
       "title": "Watch Task — Armed Watchdog on a Long-Running Task",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "path": "imboard-ai/git/watch-task.ds.md",
       "description": "Keep an agent attached to a long-running task until a terminal state — every wait is an armed watch (blocking loop, harness monitor, or verified scheduled wakeup), with stall detection and bounded recovery, so no time is lost to waits that nothing ever wakes",
       "category": [
@@ -1019,7 +1019,7 @@
         }
       ],
       "published_by": "yuvaldim",
-      "published_at": "2026-10-07T12:02:45.952Z"
+      "published_at": "2026-12-09T07:28:08.798Z"
     },
     {
       "name": "imboard-ai/git/worktree-hygiene",
