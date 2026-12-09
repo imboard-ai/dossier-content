@@ -4,10 +4,10 @@ description: 'Keep an agent attached to a long-running task until a terminal sta
 metadata:
   dossier.dossier_schema_version: '1.0.0'
   dossier.title: 'Watch Task — Armed Watchdog on a Long-Running Task'
-  dossier.version: '1.0.1'
+  dossier.version: '1.1.0'
   dossier.protocol_version: '"1.0"'
   dossier.status: 'Draft'
-  dossier.last_updated: '2026-08-26'
+  dossier.last_updated: '2026-12-09'
   dossier.objective: 'Keep an agent attached to a long-running task until a terminal state — every wait is an armed watch (blocking loop, harness monitor, or verified scheduled wakeup), with stall detection and bounded recovery, so no time is lost to waits that nothing ever wakes'
   dossier.category: '["development"]'
   dossier.tags: '["watchdog","supervision","polling","background-agents","orchestration","autonomous","stall-detection"]'
@@ -17,8 +17,8 @@ metadata:
   dossier.destructive_operations: '["May trigger caller-defined recovery actions when a watched task stalls (re-tasking or redispatching a background agent, dispatching a tail run)"]'
   dossier.inputs: '{"optional":[{"default":"check output changed since last poll","description":"How to tell the task is alive even though not terminal — e.g. a new runstate milestone, a new pushed commit, a growing log file. Default: the check output changing between polls.","name":"progress_signal","type":"string"},{"default":120,"description":"Seconds between checks. Match how fast the state actually changes — coarse for CI/merge watchers (120-180s), finer only for fast-moving state.","name":"poll_interval","type":"number"},{"default":30,"description":"Minutes without any progress signal before the task is declared stalled and on_stall runs.","name":"stall_timeout","type":"number"},{"default":90,"description":"Minutes of total watch time before the task is declared failed regardless of apparent liveness (hung-but-chatty guard). Escalate per the caller''s hand-off protocol.","name":"deadline","type":"number"},{"default":"probe, then report to caller","description":"Recovery action when stalled: probe first (read the agent''s output / logs / trail), then one caller-defined recovery (nudge, re-task, or redispatch stronger). Default: probe and report to the caller.","name":"on_stall","type":"string"},{"default":2,"description":"Recovery attempts before declaring the task failed and running the failure action.","name":"max_recoveries","type":"number"}],"required":[{"description":"What is being watched — one line, e.g. ''full-cycle run for issue #42'' or ''parked PR #431 until merged''.","example":"parked PR #431 until merged","name":"task","type":"string"},{"description":"A read-only, idempotent command whose output classifies the task as success / failure / still-running, plus the classification rules. E.g. `gh pr view 431 --json state,mergedAt,mergeable` with: mergedAt non-null => success; CONFLICTING or closed-unmerged => failure; else running.","example":"gh pr view 431 --json state,mergedAt,mergeable","name":"check","type":"string"}]}'
   dossier.authors: '[{"name":"Yuval Dimnik"}]'
-  dossier.checksum: '{"algorithm":"sha256","hash":"2dc194e5fd2c2898f959d8e663a44787a80d44259d00a2d75631cb67e6a6bd35"}'
-  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","key_id":"imboard-ai","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"Lf+A3kflvIDsf3LOPumSGu6PpHfgoiBp6vKSneSo7hvo53gkO3XT64ob163ArOIh6mSHxk8AfnoIpjWp5/vlAw==","signed_at":"2026-10-07T12:02:41.572Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
+  dossier.checksum: '{"algorithm":"sha256","hash":"c15ccc890b78b15d656bc4d19e5124dc1e6df3f862a470c061f7b468c8310824"}'
+  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"3BSLFyvu1EOc83yDbx0nIHcvgcrDX1R98zCBY9iGA4Ruvf9/cdRot9moYZQVjVxVUrVq5SAI4CSrjCDw6zUHDg==","signed_at":"2026-12-09T07:26:57.083Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
 ---
 
 # Watch Task — Armed Watchdog on a Long-Running Task
@@ -52,6 +52,40 @@ Work down this ladder; take the first rung the current harness supports. Combine
    If the harness blocks sleeping/long-running foreground commands, chunk it (e.g. 5-minute bounded loops back-to-back, never ending the turn between chunks) or fall back to rung 2 or 4.
 4. **Scheduled wakeup.** For waits too long to hold a session open (multi-hour CI, external humans), schedule a wakeup that re-runs this watch — a harness loop/schedule primitive, or `cron`/`at` invoking the CLI. **Verify the schedule was actually created** (list it back) before ending the turn; an unverified schedule is an unarmed wait.
 
+## Reference Implementation (use this — do not write an ad-hoc watcher)
+
+Install once per host at `~/.local/state/claude-fleet/watch-agent.sh` (durable path — NEVER a session scratchpad, which hosts wipe). It implements rung 1+3 for the most common case, a background agent driving an issue to a merged PR. In Claude Code run it with `run_in_background: true`: its exit is the completion notification, and the stall timeout is built in, so one command satisfies the Iron Rule.
+
+```bash
+#!/usr/bin/env bash
+# watch-agent.sh REPO ISSUE BRANCH WORKTREE [STALL_MIN=30] [POLL_S=120] [DEADLINE_MIN=0]
+# exit 0 MERGED | 3 CLOSED-unmerged | 2 STALL | 4 DEADLINE. Read-only; safe to re-arm.
+REPO=$1 ISSUE=$2 BRANCH=$3 WT=$4 STALL=${5:-30} POLL=${6:-120} DEADLINE=${7:-0}
+start=$(date +%s); last_sig=""; last_change=$start
+while :; do
+  head=$(git ls-remote "https://github.com/$REPO" "refs/heads/$BRANCH" 2>/dev/null | cut -c1-9)
+  cmt=$(gh issue view "$ISSUE" -R "$REPO" --json comments --jq '.comments[-1].createdAt' 2>/dev/null)
+  logm=$(find "$WT" -maxdepth 1 -name '*.log' -printf '%T@\n' 2>/dev/null | sort -n | tail -1 | cut -d. -f1)
+  pr=$(gh pr list -R "$REPO" --head "$BRANCH" --state all --json number,state,headRefOid,labels \
+       --jq '.[0]|"\(.number) \(.state) \(.headRefOid[0:9]) \([.labels[].name]|join(","))"' 2>/dev/null)
+  sig="$head|$cmt|$logm|$pr"; now=$(date +%s)
+  [ "$sig" != "$last_sig" ] && { last_sig=$sig; last_change=$now; }
+  case "$pr" in *" MERGED "*) echo "MERGED: $pr"; exit 0;; *" CLOSED "*) echo "CLOSED: $pr"; exit 3;; esac
+  [ $(( (now-last_change)/60 )) -ge "$STALL" ] && { echo "STALL ${STALL}m #$ISSUE sig=$sig $(date -u +%FT%TZ)"; exit 2; }
+  [ "$DEADLINE" -gt 0 ] && [ $(( (now-start)/60 )) -ge "$DEADLINE" ] && { echo "DEADLINE #$ISSUE sig=$sig"; exit 4; }
+  sleep "$POLL"
+done
+```
+
+On every exit: MERGED → verify deploy, then the caller's success action. STALL → probe (live processes `pgrep -af <issue>`, newest worktree logs' tails, last runstate comment), message the agent with the concrete failure it is sitting on, then **re-arm immediately**. A watcher that exited and was not re-armed is an unarmed wait.
+
+## Orchestrator Duties While Watching Background Agents
+
+1. **Relay hand-backs.** Reports from an agent's own sub-reviewers (conformance, security, docs…) are often delivered to the orchestrator, not to the agent that spawned them. The agent then idles "waiting for the verdict". Treat every hand-back you receive about a watched task as a watch event: relay it to the owning agent at once, verbatim in substance.
+2. **An agent "idle" / "waiting for X" notification is a probe trigger, not rest.** Check whether X can actually reach it; if X arrives at you, see duty 1.
+3. **Keep durable state outside the session.** The plan, cycle state, and the watcher script live in a durable path (e.g. `~/.local/state/claude-fleet/`), not the scratchpad.
+4. **Never end a turn with an in-flight agent and no live watcher** — check the background task list before ending the turn.
+
 ## The Watch Loop
 
 Each time the watch wakes (poll tick, monitor return, notification, scheduled wakeup):
@@ -84,6 +118,11 @@ The watch ends in exactly one of three states, and always reports which: **succe
 | Stall clock measured from dispatch instead of last progress | A long healthy task would false-trip; a task that died right after a burst would trip late. Clock from the last `progress_signal`. |
 | Check command with side effects | The check runs dozens of times; it must be read-only and idempotent. Recovery actions are separate and counted. |
 | Recovering forever | `max_recoveries`, then fail + escalate. A watchdog that endlessly re-kicks a wedged task is its own kind of lost time. |
+| Progress signal from ONE source (e.g. issue comments only) | Blind to long gates: agents post no milestone during a 60-min test run, so the watcher false-trips or (worse) exits and is not re-armed. Use the union: branch head, issue comments, worktree log mtimes, PR state. |
+| Watcher exit treated as the end of watching | Every exit is either terminal (report) or a probe+re-arm. Nothing else. |
+| Sub-reviewer report lands on the orchestrator; the agent waits forever | Relay it (Orchestrator Duty 1). |
+| Plan/watcher kept in a session scratchpad | Hosts wipe it; keep them in a durable path. |
+| The same stall class recurs and only gets a nudge | Second occurrence ⇒ add a rule here (Learning Loop). |
 | Babysitting an owned wait | If a server-side watcher owns the merge, watch the terminal condition (mergedAt) at a coarse interval — do not re-implement its job by polling CI checks. |
 
 ## Validation
@@ -95,7 +134,18 @@ The watch ends in exactly one of three states, and always reports which: **succe
 - [ ] Stall clock ran on progress signals, not on elapsed-since-dispatch
 - [ ] Stalls probed before recovering; recoveries counted and capped at `max_recoveries`
 - [ ] `deadline` enforced even on an apparently-live task
+- [ ] Every watcher exit was followed by a terminal report or a probe + re-arm
+- [ ] Every sub-agent hand-back about the task was relayed to the owning agent
 - [ ] Watch ended in an explicit reported state: success, failure, or handed-off-with-proof
+
+## Learning Loop
+
+This dossier is improved after every watch failure. When a stall costs time: write the RCA, add or sharpen a Pitfall/Duty above, bump the minor version, re-publish, and append a row here.
+
+| Date | Incident | Rule added |
+|---|---|---|
+| 2026-12-08 | fc-5476 full-cycle agent idled ~9h on a lost background-command notice | (nudged only — no rule; recurred next night) |
+| 2026-12-09 | fc-5479 idled 5.5h (01:43→07:20Z) after ci-parity failed 1 suite; orchestrator's comment-only watcher had exited unre-armed; plan file lost with the wiped scratchpad; conformance hand-back routed to orchestrator | v1.1.0: reference `watch-agent.sh` (multi-signal), Orchestrator Duties 1–4, 5 pitfalls, this loop |
 
 ## Relationship to Other Dossiers
 
