@@ -4,7 +4,7 @@ description: 'Commit changes, push, open a DRAFT PR, mark it ready only once CI 
 metadata:
   dossier.dossier_schema_version: '1.0.0'
   dossier.title: 'Ship Issue — Commit, PR, Merge, Deploy, Teardown'
-  dossier.version: '1.21.0'
+  dossier.version: '1.21.1'
   dossier.protocol_version: '"1.0"'
   dossier.status: 'Stable'
   dossier.last_updated: '2026-12-11'
@@ -17,8 +17,8 @@ metadata:
   dossier.destructive_operations: '["Pushes branch to remote","Creates the pull request as a draft and marks it ready for review once CI is green (gh pr ready)","Creates and merges pull request (squash for per-issue PRs; rebase for batch PRs — one commit per member issue lands on the base branch)","Deletes branch after merge","Rewrites the PR body''s Acceptance Criteria section when a stale verdict is refreshed (Step 3a.5)"]'
   dossier.inputs: '{"optional":[{"default":"main","description":"Target branch for the PR","name":"base_branch","type":"string"},{"default":"","description":"Path of the worktree to clean up after merge","name":"worktree_path","type":"string"},{"default":"","description":"Directory to return to after teardown","name":"original_dir","type":"string"},{"default":false,"description":"Whether the worktree was claimed from the pool (affects cleanup)","name":"pool_claimed","type":"boolean"},{"description":"Runstate run id minted by gate-issue; pass through unchanged. In batch mode this is the batch''s run id (minted against the anchor issue).","name":"run_id","type":"string"},{"default":"attached","description":"attached (default) = open the PR, wait for CI, merge, confirm the deploy, and tear down in this run. detached = open the PR, park it on auto-merge, post the awaiting-merge milestone, and STOP — a later run (gate resumes at ship-teardown) finishes it. Detached needs a merge mechanism (an auto-merge watcher workflow, or native auto-merge requested on the PR); without one Step 3c runs attached instead. Every mode merges only after the full review round.","name":"ship_mode","type":"string"},{"description":"Per-acceptance-criterion checklist from review-issue''s Agent 7 (Conformance) — criterion, verdict, file:line or reason. Used to populate the PR body''s Acceptance Criteria section. Per-issue mode only.","name":"ac_results","type":"string"},{"description":"Per-touched-UI-flow verdict list from review-issue''s Agent 8 (Visual Conformance) — flow, the AC it bears on, verdict, and either the evidence path plus the observed state that proved it or the reason it was not met / could not be driven. Arrives with live (pass|fail|unverifiable|n/a), live_flows and, when one was recorded, live_note. Populates the PR body''s Visual verification section; omitted entirely when live=n/a. Per-issue mode only.","name":"live_results","type":"string"},{"description":"Batch id slug (e.g. b-2026-08-29-01). When set, run BATCH MODE: ship the batch PR from the batch branch against the batch ANCHOR issue (issue_number is the anchor number) — per-member PR sections, Closes #N per member, rebase-merge. Unset = ordinary per-issue ship.","name":"batch_id","type":"string"},{"description":"Batch mode only: comma-separated member issue numbers (e.g. 101,102,104). Drives the PR body''s per-member sections and the Closes #N list. Default: derived from the batch branch''s per-issue commits.","name":"members","type":"string"},{"description":"Batch mode only: per-member per-AC conformance verdicts from slot-cycles, passed through by review-issue''s aggregate mode (Agent 7''s format: ''ACn <criterion> — met <file:line> | not-met <why> | unverifiable <what test would prove it>''). Populates the PR body''s per-member Acceptance Criteria checkboxes. Fallback when absent: the per-member verdict comment a prior aggregate review posted on the anchor.","name":"member_verdicts","type":"string"}],"required":[{"description":"GitHub issue number","name":"issue_number","type":"number"}]}'
   dossier.authors: '[{"name":"Yuval Dimnik"}]'
-  dossier.checksum: '{"algorithm":"sha256","hash":"5f38bf152c25bcd7cf25b53a838c98308f3d0ae458ca03552224155ede548d76"}'
-  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"nMkIrYRVk2vHK1MLuVgMGl7fnsDW/bnCuCOd+toaR29wO5NApKAckM+duVZ7BtFQE36q9z5hbCvAh/EfzjUBBQ==","signed_at":"2026-12-11T06:40:01.654Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
+  dossier.checksum: '{"algorithm":"sha256","hash":"737634bac857f101c434a3988d79f6da5a30e9a92e4362e00644b073b4f72f6a"}'
+  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"/1clVhX/VucovE7wi2+KBtdDUg99kSXpA59XpEOkKNmYEwTI3BMgirybVi4V4f9l5u3TXd1AJvwi797T7bWxBQ==","signed_at":"2026-12-11T06:45:54.458Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
 ---
 
 # Ship Issue — Commit, PR, Merge, Teardown
@@ -138,7 +138,7 @@ Same proof (≥1 `pull_request`-triggered run for the head sha, or the repo prov
 
 ### Batch Step 3a.5: Verdict-Freshness Gate — VERBATIM (against `phase=batch-review`)
 
-Same gate, same two run points (here before Batch Step 3b's milestone and before `auto-merge`; again at Batch Step 6 if Batch Step 5 moved the head), same blocked shape — posted on the ANCHOR with `--phase batch-ship --kv batch=<batch_id> --kv pr=<pr-number>`. Same freshness mechanism too — the per-issue item-2 snippet unchanged: tree equality when both heads share a merge-base (`verdict_check=tree`), `--verbatim` patch-id otherwise where git supports it (`verdict_check=patch-id`), `inconclusive` (never a pass — empty ids are never compared) when neither can run, sha equality when the anchor's verdict head is unfetchable (`verdict_check=sha-fallback`) — recorded on Batch Step 3b's and Batch Step 8's milestones alongside `verdict_head=`/`verdict_refreshed=`. Four batch deviations:
+Same gate, same three run points (here before Batch Step 3b's milestone and before `auto-merge`; in Batch Step 3b.5 if a draft-time CI fix moved the head; again at Batch Step 6 if Batch Step 5 moved the head), same blocked shape — posted on the ANCHOR with `--phase batch-ship --kv batch=<batch_id> --kv pr=<pr-number>`. Same freshness mechanism too — the per-issue item-2 snippet unchanged: tree equality when both heads share a merge-base (`verdict_check=tree`), `--verbatim` patch-id otherwise where git supports it (`verdict_check=patch-id`), `inconclusive` (never a pass — empty ids are never compared) when neither can run, sha equality when the anchor's verdict head is unfetchable (`verdict_check=sha-fallback`) — recorded on Batch Step 3b's and Batch Step 8's milestones alongside `verdict_head=`/`verdict_refreshed=`. Four batch deviations:
 
 1. **The verdict head is the anchor's last trusted `phase=batch-review status=done` milestone's `head=`** (`contains("phase=batch-review")` in the item-1 idiom; note `phase=review` and `phase=batch-review` are distinct markers).
 2. **That head is an aggregate head, not a conformance head** — review-issue's aggregate mode never runs Agent 7, because each member's slot-cycle already produced its own blind per-issue verdict. So `fresh` here means "the batch head's diff matches the one the aggregate review read" (by tree, patch-id, or sha on fallback), and the per-member conformance verdicts it stands on were produced earlier, on member heads. Record that honestly: it is the strongest freshness claim the batch trail supports.
@@ -173,7 +173,27 @@ Step 3b.5's gate, run on the batch PR before Batch Step 3c on every path: CI gre
 
 **`attached` (default)** — continue to Batch Step 4 and drive the phase to its end (CI wait, merge, merge confirmation, deploy confirmation, teardown, final milestone). Without a watcher, self-merge with `--rebase` (Batch Step 6); with a watcher, hand the merge to it exactly as per-issue Step 3c/detached does.
 
-**`detached`** — park the PR and stop. Preconditions: Batch Step 0 assertions passed (including the watcher, which detached requires), Step 3a passed, Batch Step 3a.5's verdict-freshness gate cleared, and Batch Step 3b.5 marked the PR ready (`isDraft=false`). Apply the `auto-merge` label via the REST-safe call (Step 3c item 1), CONFIRM it is present (retry once, then escalate as a hard blocker — never fall back to polling CI yourself), confirm `batch-epic` is still present, and print the handoff line and STOP:
+**`detached`** — park the PR and stop. Preconditions: Batch Step 0 assertions passed (including the watcher, which detached requires), Step 3a passed, Batch Step 3a.5's verdict-freshness gate cleared, and Batch Step 3b.5 marked the PR ready (`isDraft=false`). Apply the `auto-merge` label via the REST-safe call (Step 3c item 1), CONFIRM it is present (retry once, then escalate as a hard blocker — never fall back to polling CI yourself), confirm `batch-epic` is still present, then post the park milestone on the ANCHOR — Batch Step 3b's milestone carries `ship_mode=attached ready=pending` (the run was still waiting on CI), so without this one the scheduler never sees the batch as parked and never dispatches its tail:
+
+```bash
+ai-dossier runstate post --issue <anchor_number> --phase batch-ship --status awaiting-merge --run <run_id> \
+  --kv batch=<batch_id> \
+  --kv pr=<pr-number> \
+  --kv head=<short sha of the PR head AFTER Batch Step 3b.5> \
+  --kv ci_fix_attempts=<n — Batch Step 3b.5's fix pushes> \
+  --kv members=<comma list> \
+  --kv strategy=rebase \
+  --kv verdict_head=<latest result: Batch Step 3b.5's re-run if any, else Batch Step 3a.5> \
+  --kv verdict_refreshed=<true|false> \
+  --kv verdict_check=<tree|patch-id|inconclusive|sha-fallback> \
+  --kv ship_mode=detached \
+  --kv merge_mechanism=watcher \
+  --kv ship_evidence=watcher-workflow \
+  --kv ready=<marked|already> \
+  --next batch-ship
+```
+
+Then print the handoff line and STOP:
 
 ```
 Ship detached: batch PR #<pr-number> parked on auto-merge (rebase — batch-epic); run the batch tail (teardown + report) after merge.
@@ -426,7 +446,7 @@ gh api "repos/{owner}/{repo}/actions/runs?head_sha=$HEAD_SHA" \
 
 Expect **>= 1**. A `0` is only acceptable if the repo has no `pull_request`-triggered workflow at all — prove that with `grep -rl "pull_request" .github/workflows` returning nothing before accepting it. Otherwise: `git commit --allow-empty -m "chore: enable CI for PR head" && git push`, wait, and re-check (once; if it is still 0, escalate as a hard blocker).
 
-Do not post the `awaiting-merge` milestone, apply the `auto-merge` label, or hand off in `detached` mode until this passes. Detached mode never reaches the Step 5 CI wait, so this is the only point in the run where a CI-less PR can still be caught.
+Do not post the `awaiting-merge` milestone, apply the `auto-merge` label, or hand off in `detached` mode until this passes. Step 3b.5's CI wait reads only the checks that exist, and detached mode never reaches Step 4, so this is the only point in the run where a CI-less PR can still be caught.
 
 ### Step 3a.5: Verdict-Freshness Gate — never authorize a merge for a diff no review saw
 
@@ -434,7 +454,8 @@ Do not post the `awaiting-merge` milestone, apply the `auto-merge` label, or han
 
 The gate is defined once here and runs before **every** merge authorization — never after one, and never per Step 5 fix attempt (Step 5's behaviour is unchanged):
 
-- **HERE, on every path**, before Step 3b's milestone and before Step 3c. Step 3c applies `auto-merge` in `detached` mode AND on the attached-with-watcher path — full-cycle-issue Phase 5 item 5 hands the merge to the watcher as soon as Step 3b.5 has marked the PR ready, so that label IS the authorization and Steps 4–6 never run. Running here also means Step 3b's milestone, which is the detached run's LAST one and cannot be amended (comments are append-only), always carries a real result.
+- **HERE, on every path**, before Step 3b's milestone and before Step 3c. Step 3c applies `auto-merge` in `detached` mode AND on the attached-with-watcher path — full-cycle-issue Phase 5 item 5 hands the merge to the watcher as soon as Step 3b.5 has marked the PR ready, so that label IS the authorization and Steps 4–6 never run. Running here also means Step 3b's milestone always carries a real result; the detached run's LAST milestone (Step 3c item 3b) restates the values as they stand after Step 3b.5.
+- **In Step 3b.5 (item 4)**, on every path, **only if a draft-time CI fix moved the head** — before the PR is marked ready and before any `auto-merge` label.
 - **Again at Step 6**, on the attached self-merge path, and **only if the head moved** since this run — i.e. Step 5 pushed a CI fix. Unchanged head → carry this run's result forward; no second Agent 7.
 
 1. **Read the verdict head and the PR head.** The verdict head uses review-issue Step 2b's full-comment-history milestone-marker idiom, narrowed two ways: to milestones whose author is a repo `OWNER`/`MEMBER`/`COLLABORATOR` — `ai-dossier runstate list` (CLI >= 0.81.0) applies exactly this set and fails CLOSED on a missing author association (there is no BOT association and no default: an issue comment is otherwise forgeable by anyone who can comment, and this read authorizes a merge). NEVER replace it with a raw `gh issue view --json comments` read, and to a `status=done` review (a `partial`/`blocked` review is precisely the case where Agent 7 did not finish):
@@ -542,16 +563,16 @@ ai-dossier runstate post --issue <issue_number> --phase ship --status awaiting-m
 
 The CLI stamps `at=` itself; never hand-write the comment. `ci_parity=`/`gate_tree=` carry Step 1 item 0's result (`ci_parity=cached` when the gate was skipped on an unchanged tree) so a resumed ship can reuse the pass and the trail shows how many times the full gate actually ran. `ship_mode=attached` is written here on EVERY path, detached included (#5499): this milestone is posted before Step 3b.5's in-run CI wait, so the run is still driving the PR itself, and a bare `awaiting-merge` + `pr=` without `ship_mode=attached` is what a scheduler reads as a parked PR (it would free the slot while this run still waits on CI). `ready=pending` says the PR is still a draft. Step 3c item 3b (ship-mode record) restates the mode actually chosen, after the PR is ready. `--next ship` is the one place a dossier overrides the computed `next=` — this milestone is mid-phase, so the next phase is still ship.
 
-`verdict_head=`/`verdict_refreshed=`/`verdict_check=` carry Step 3a.5's result, which is why that gate runs before this milestone on every path: this is the detached run's LAST milestone and comments are append-only, so a result produced after it could never be recorded. On the attached self-merge path Step 8 posts whatever Step 6's re-check produced, which is these same values unless Step 5 moved the head.
+`verdict_head=`/`verdict_refreshed=`/`verdict_check=` carry Step 3a.5's result, which is why that gate runs before this milestone on every path. Step 3b.5 can move the head (a draft-time CI fix) and re-run the gate, so Step 3c item 3b's record — the detached run's LAST milestone — restates `head=`, `ci_fix_attempts=` and `verdict_*` as they stand after Step 3b.5; a tail run reads those, never this milestone's. On the attached self-merge path Step 8 posts whatever Step 6's re-check produced, which is these same values unless Step 5 moved the head.
 
-In `ship_mode=detached` this is the run's LAST milestone (Step 3c) — it is what a later gate reads to resume at `ship-teardown`.
+In `ship_mode=detached` the run's LAST milestone is Step 3c item 3b's record, posted after Step 3b.5 — that, not this one, is what a later gate reads to resume at `ship-teardown`.
 
 ### Step 3b.5: Ready Gate — draft → ready for review (#5499)
 
 Runs on EVERY path after Step 3b and before Step 3c: detached, attached with a watcher, and attached self-merge. **Any entry into Steps 3c–6 with the PR still a draft runs this gate first**, a resumed `ship-wait` run included: check `gh pr view <pr-number> --json isDraft`. Nothing marks the PR ready except item 6 below.
 
-1. **Already ready?** `isDraft=false` (a resumed run that got past item 6, or `ready=unsupported` from Step 3) → skip to item 7 with `ready=already` (or `unsupported`).
-2. **Wait for CI on the draft — same-turn, foreground, two consecutive green reads.** This is Step 4's discipline with one change: a draft's `mergeStateStatus` is `DRAFT`, never `CLEAN`, so the gate reads `mergeable` and the checks instead. Set the Bash `timeout` to `200000` and re-run the batch back-to-back until it prints `green`, `failing` or `conflicting`. Never background it, and never end the turn while it is `pending`:
+1. **Already ready?** `isDraft=false` because a resumed run already got past item 6 → skip items 2–4 and 6, record `ready=already`. `ready=unsupported` (Step 3 could not open a draft) → skip only item 6: the CI wait (items 2–4) still runs before any `auto-merge` label. **Item 5 (policy-file hold) runs on EVERY entry**, draft or not: on a match against a non-draft PR, try `gh pr ready <pr-number> --undo` (back to draft; best-effort), never apply `auto-merge`, and hand off exactly as item 5 says.
+2. **Wait for CI on the draft — same-turn, foreground, two consecutive green reads.** This is Step 4's discipline with changes for drafts. A draft's `mergeStateStatus` is `DRAFT`, never `CLEAN`, and its `mergeable=MERGEABLE` says nothing about checks, so the gate reads every check itself and requires **at least one `pass`**: an all-`skipping` or not-yet-registered check set is never green. **Wait 60 s after the last push before the first batch** (`sleep 60` in its own call; workflows take that long to register, and an early read sees `pending=0`). If Step 3a accepted zero `pull_request` workflows (the repo provably has none), skip this item, record `ci=none`, and go to item 4 — there is nothing to wait for. Set the Bash `timeout` to `200000` and re-run the batch back-to-back until it prints `green`, `failing` or `conflicting`. Never background it, and never end the turn while it is `pending`:
 
    ```bash
    SF=/tmp/ship-ready-<pr-number>; stable=$(cat "$SF" 2>/dev/null || echo 0); i=0
@@ -559,31 +580,35 @@ Runs on EVERY path after Step 3b and before Step 3c: detached, attached with a w
      i=$((i + 1))
      mg=$(gh pr view <pr-number> --json mergeable --jq '.mergeable' 2>/dev/null)
      checks=$(gh pr checks <pr-number> --json bucket 2>/dev/null)
-     if [ -z "$checks" ] || [ "$checks" = "[]" ]; then pend=1; fail=0; else   # no checks reported yet => not ready
+     if [ -z "$checks" ] || [ "$checks" = "[]" ]; then pend=1; fail=0; pass=0; else   # no checks reported yet => not ready
        pend=$(printf '%s' "$checks" | jq '[.[]|select(.bucket=="pending")]|length')
        fail=$(printf '%s' "$checks" | jq '[.[]|select(.bucket=="fail" or .bucket=="cancel")]|length')
+       pass=$(printf '%s' "$checks" | jq '[.[]|select(.bucket=="pass")]|length')
      fi
-     echo "read $i/6: mergeable=$mg pending=$pend failing=$fail stable=$stable"
+     echo "read $i/6: mergeable=$mg pending=$pend failing=$fail passing=$pass stable=$stable"
      if [ "$fail" -gt 0 ]; then echo 0 >"$SF"; echo "RESULT=failing"; exit 0; fi
      if [ "$mg" = "CONFLICTING" ]; then echo 0 >"$SF"; echo "RESULT=conflicting"; exit 0; fi
-     if [ "$mg" = "MERGEABLE" ] && [ "$pend" -eq 0 ]; then stable=$((stable + 1)); else stable=0; fi
+     if [ "$mg" = "MERGEABLE" ] && [ "$pend" -eq 0 ] && [ "$pass" -ge 1 ]; then stable=$((stable + 1)); else stable=0; fi
      if [ "$stable" -ge 2 ]; then echo 0 >"$SF"; echo "RESULT=green"; exit 0; fi
      [ "$i" -lt 6 ] && sleep 25
    done
    echo "$stable" >"$SF"; echo "RESULT=pending stable=$stable"
    ```
 
-   Checks that skip drafts (a paid reviewer gated on `draft == false`) report as `skipping` and count as neither pending nor failing.
-3. **`failing` → Step 5's fix loop, while still a draft** (pushes to a draft re-run CI, not the paid reviewers). Same identify → fix → push → back to item 2, same known-transient re-run rule, and the same 2-attempt cap: the attempts spent here count toward `ci_fix_attempts`, and Step 5 never gets a fresh pair. Cap exhausted → Step 5 item 5's hand-off, the PR stays a draft, and the gate posts `--status blocked --kv reason=ready-gate-ci-red --kv pr=<pr-number> --kv ready=held` plus one PR comment: `Left as draft: CI still red after 2 fix attempts (<job>). Not marked ready (#5499).` `conflicting` → the Troubleshooting "Merge conflicts" hand-off, same milestone with `reason=ready-gate-conflict` and the same PR comment naming the conflict.
+   It reads ALL checks, not only required ones, for the same reason Step 4 does: the merge watcher on the other side of `ready` blocks on any red check. Checks that skip drafts (a paid reviewer gated on `draft == false`) report as `skipping` and count as neither pending, failing nor passing. **Heartbeat:** the fleet stall rule sees only milestones and pushes, so if this wait passes ~25 minutes with no push, post `ai-dossier runstate post --issue <issue_number> --phase ship --status awaiting-merge --run <run_id> --kv pr=<pr-number> --kv head=<short PR head> --kv ci_fix_attempts=<n> --kv ship_mode=attached --kv ready=pending --next ship` and keep polling.
+3. **`failing` → Step 5's fix loop, while still a draft** (pushes to a draft re-run CI, not the paid reviewers). Same identify → fix → push → post the same `ready=pending` heartbeat milestone as item 2 with the new `head=` and `ci_fix_attempts=` → back to item 2 (after its 60 s wait), same known-transient re-run rule, and the same 2-attempt cap: the attempts spent here count toward `ci_fix_attempts`, and Step 5 never gets a fresh pair. Cap exhausted → Step 5 item 5's hand-off, the PR stays a draft, and the gate posts `--status blocked --kv reason=ready-gate-ci-red --kv pr=<pr-number> --kv ready=held` plus one PR comment: `Left as draft: CI still red after 2 fix attempts (<job>). Not marked ready (#5499).` `conflicting` → the Troubleshooting "Merge conflicts" hand-off, same milestone with `reason=ready-gate-conflict` and the same PR comment naming the conflict.
 4. **Head moved since Step 3a.5 → re-run Step 3a.5 now**, before marking ready. A rewrite of the PR body's Acceptance Criteria section belongs here too, while the PR is a draft: an `edited` event on a ready PR re-runs the paid reviewers. A `verdict-stale-not-met` result stops here exactly as Step 3a.5 says, PR left a draft (add `--kv ready=held`).
 5. **Policy-file hold — never mark a review-policy PR ready yourself.** Whether a change to the review policy may merge is the owner's call (claude-approvals skill; imboard-ai/imboard-monorepo#5499):
 
    ```bash
-   POLICY_RE='^(\.claude/approvals\.ya?ml$|\.claude/classifiers/|\.github/workflows/security-review\.ya?ml$|scripts/ci/security-review/)'
-   gh api --paginate "repos/{owner}/{repo}/pulls/<pr-number>/files" --jq '.[].filename' | grep -E "$POLICY_RE" || echo "POLICY-FILES-NONE"
+   POLICY_RE='^(\.claude/approvals\.ya?ml$|\.claude/classifiers/|\.github/workflows/security-review\.ya?ml$|scripts/ci/security-review/|\.github/workflows/auto-merge-watcher\.ya?ml$|scripts/auto-merge-watcher\.sh$|\.github/workflows/merge-bypass-detector\.ya?ml$|scripts/merge-bypass-detector\.sh$)'
+   FILES=$(gh api --paginate "repos/{owner}/{repo}/pulls/<pr-number>/files" --jq '.[] | .filename, (.previous_filename // empty)') || FILES=
+   if [ -z "$FILES" ]; then echo "POLICY-READ-FAILED"
+   elif printf '%s\n' "$FILES" | grep -E "$POLICY_RE"; then echo "POLICY-FILES-MATCH"
+   else echo "POLICY-FILES-NONE"; fi
    ```
 
-   Extend `POLICY_RE` with any path the repo's agent instructions (AGENTS.md / CLAUDE.md) name as review policy. A failed or empty `gh api` read is not `NONE`: retry once, then treat it as a hold. Any match → do NOT mark ready and do NOT apply `auto-merge`. Comment once on the PR: `Left as draft on purpose: this PR changes review-policy file(s) <paths>. The owner marks it ready (#5499).` Then apply the Guiding Principle hand-off on the issue (`decision-pending`, naming the PR and the paths), post `--status blocked --kv reason=policy-file-owner-ready --kv pr=<pr-number> --kv ready=held`, and STOP. The worktree stays in place.
+   The list covers the review gate (approvals policy, classifiers, the security reviewer) and the merge gate (auto-merge watcher, merge-bypass detector) — what decides whether a change may merge. Renames count on both sides (`previous_filename`), so moving a policy file out of its path is held too. Extend `POLICY_RE` with any path the repo's agent instructions (AGENTS.md / CLAUDE.md) name as review policy. `POLICY-READ-FAILED` (an API error, or an empty file list — a PR always has at least one file) is never `NONE`: retry once, still failed → treat it as a hold with `reason=policy-read-failed`. `POLICY-FILES-MATCH` → do NOT mark ready and do NOT apply `auto-merge`. Comment once on the PR: `Left as draft on purpose: this PR changes review-policy file(s) <paths>. The owner marks it ready (#5499).` Then apply the Guiding Principle hand-off on the issue (`decision-pending`, naming the PR and the paths), post `--status blocked --kv reason=policy-file-owner-ready --kv pr=<pr-number> --kv ready=held`, and STOP. The worktree stays in place.
 6. **Mark ready and confirm.**
 
    ```bash
@@ -625,8 +650,11 @@ Runs on EVERY path after Step 3b and before Step 3c: detached, attached with a w
    ```bash
    ai-dossier runstate post --issue <issue_number> --phase ship --status awaiting-merge --run <run_id> \
      --kv pr=<pr-number> \
-     --kv head=<short sha of the pushed commit> \
-     --kv ci_fix_attempts=0 \
+     --kv head=<short sha of the PR head AFTER Step 3b.5> \
+     --kv ci_fix_attempts=<n — Step 3b.5's fix pushes> \
+     --kv verdict_head=<latest result: Step 3b.5 item 4 if it re-ran, else Step 3a.5> \
+     --kv verdict_refreshed=<true|false> \
+     --kv verdict_check=<tree|patch-id|inconclusive|sha-fallback> \
      --kv ship_mode=<detached|attached> \
      --kv merge_mechanism=<watcher|native|none> \
      --kv ship_evidence=<watcher-workflow|auto-merge-request-set|auto-merge-request-null-fallback|no-mechanism> \
@@ -1010,7 +1038,7 @@ Let the CLI stamp `at=` and compute `next=report` — do not pass either; never 
 | Merge conflicts | Needs human judgment. Stop and hand off on the issue (`decision-pending` label + comment describing the conflicting files and why an automatic resolution isn't safe) — do not guess at a resolution, do not open a new issue. |
 | Detached run looks unfinished | It is — by design. A `ship awaiting-merge` milestone with no `ship done` after it is a parked PR, not a failure. The tail run (`full cycle issue <n>`) resumes at `ship-teardown` once the PR merges. |
 | `reason=no-merge-mechanism` / parked PRs that never merge | The repo has no auto-merge watcher and the PR carries no native auto-merge request (`autoMergeRequest=null`) — the label alone merges nothing (ai-dossier#860: every PR of a 2026-09-25 fleet parked on a label nothing watched). Step 3c item 0 now detects this before parking and runs attached instead, and item 3 falls back to attached (no unbounded merge watch) when a requested auto-merge reads back `autoMergeRequest=null` (ai-dossier#874/#887 — sched's PR watch only waits, it never merges); if you still find such a PR, resume ship attached on the milestone's `pr=`. Do NOT `gh pr merge --auto` a PR whose review round has not completed — that is an unreviewed merge and is permission-blocked (#795 / PR #837). |
-| PR still a draft / `ready=held` | By design when Step 3b.5 could not finish: `reason=ready-gate-ci-red` (CI red after 2 attempts), `ready-gate-conflict`, `verdict-stale-not-met`, `policy-file-owner-ready` (the owner marks review-policy PRs ready — never do it yourself), or `ready-failed` (`gh pr ready` and the GraphQL fallback both failed). The PR comment names the cause. Fix the cause and re-enter Step 3b.5; never mark ready to get past a red gate. |
+| PR still a draft / `ready=held` | By design when Step 3b.5 could not finish: `reason=ready-gate-ci-red` (CI red after 2 attempts), `ready-gate-conflict`, `verdict-stale-not-met`, `policy-file-owner-ready` (the owner marks review-policy PRs ready — never do it yourself), `policy-read-failed` (the PR file list could not be read twice — re-run item 5 once the API answers), or `ready-failed` (`gh pr ready` and the GraphQL fallback both failed). The PR comment names the cause. Fix the cause and re-enter Step 3b.5; never mark ready to get past a red gate. |
 | Watcher never merges a labeled PR that is still a draft | Expected: auto-merge watchers skip drafts. Nothing in this dossier labels a draft — if one exists, an earlier version or a human did it. Run Step 3b.5 on it. |
 | `--delete-branch` fails in worktree | Expected — don't use it. Clean up in Step 7. |
 | Pool return fails | Not an error — fall back to manual worktree remove. |
