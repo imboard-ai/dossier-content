@@ -4,7 +4,7 @@ description: 'Commit changes, push, open a DRAFT PR, mark it ready only once CI 
 metadata:
   dossier.dossier_schema_version: '1.0.0'
   dossier.title: 'Ship Issue — Commit, PR, Merge, Deploy, Teardown'
-  dossier.version: '1.21.3'
+  dossier.version: '1.21.4'
   dossier.protocol_version: '"1.0"'
   dossier.status: 'Stable'
   dossier.last_updated: '2026-12-11'
@@ -17,8 +17,8 @@ metadata:
   dossier.destructive_operations: '["Pushes branch to remote","Creates the pull request as a draft and marks it ready for review once CI is green (gh pr ready)","Creates and merges pull request (squash for per-issue PRs; rebase for batch PRs — one commit per member issue lands on the base branch)","Deletes branch after merge","Rewrites the PR body''s Acceptance Criteria section when a stale verdict is refreshed (Step 3a.5)"]'
   dossier.inputs: '{"optional":[{"default":"main","description":"Target branch for the PR","name":"base_branch","type":"string"},{"default":"","description":"Path of the worktree to clean up after merge","name":"worktree_path","type":"string"},{"default":"","description":"Directory to return to after teardown","name":"original_dir","type":"string"},{"default":false,"description":"Whether the worktree was claimed from the pool (affects cleanup)","name":"pool_claimed","type":"boolean"},{"description":"Runstate run id minted by gate-issue; pass through unchanged. In batch mode this is the batch''s run id (minted against the anchor issue).","name":"run_id","type":"string"},{"default":"attached","description":"attached (default) = open the PR, wait for CI, merge, confirm the deploy, and tear down in this run. detached = open the PR, park it on auto-merge, post the awaiting-merge milestone, and STOP — a later run (gate resumes at ship-teardown) finishes it. Detached needs a merge mechanism (an auto-merge watcher workflow, or native auto-merge requested on the PR); without one Step 3c runs attached instead. Every mode merges only after the full review round.","name":"ship_mode","type":"string"},{"description":"Per-acceptance-criterion checklist from review-issue''s Agent 7 (Conformance) — criterion, verdict, file:line or reason. Used to populate the PR body''s Acceptance Criteria section. Per-issue mode only.","name":"ac_results","type":"string"},{"description":"Per-touched-UI-flow verdict list from review-issue''s Agent 8 (Visual Conformance) — flow, the AC it bears on, verdict, and either the evidence path plus the observed state that proved it or the reason it was not met / could not be driven. Arrives with live (pass|fail|unverifiable|n/a), live_flows and, when one was recorded, live_note. Populates the PR body''s Visual verification section; omitted entirely when live=n/a. Per-issue mode only.","name":"live_results","type":"string"},{"description":"Batch id slug (e.g. b-2026-08-29-01). When set, run BATCH MODE: ship the batch PR from the batch branch against the batch ANCHOR issue (issue_number is the anchor number) — per-member PR sections, Closes #N per member, rebase-merge. Unset = ordinary per-issue ship.","name":"batch_id","type":"string"},{"description":"Batch mode only: comma-separated member issue numbers (e.g. 101,102,104). Drives the PR body''s per-member sections and the Closes #N list. Default: derived from the batch branch''s per-issue commits.","name":"members","type":"string"},{"description":"Batch mode only: per-member per-AC conformance verdicts from slot-cycles, passed through by review-issue''s aggregate mode (Agent 7''s format: ''ACn <criterion> — met <file:line> | not-met <why> | unverifiable <what test would prove it>''). Populates the PR body''s per-member Acceptance Criteria checkboxes. Fallback when absent: the per-member verdict comment a prior aggregate review posted on the anchor.","name":"member_verdicts","type":"string"}],"required":[{"description":"GitHub issue number","name":"issue_number","type":"number"}]}'
   dossier.authors: '[{"name":"Yuval Dimnik"}]'
-  dossier.checksum: '{"algorithm":"sha256","hash":"64524ebcf1597a06b3c3f4f4abcea6de76806af714f491aa7df3231e17a123fb"}'
-  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"ahv1qVHrgQSikuVGKMEZ5dnv3T2+t3HRAyVxasQpCxEs92RumzZFQx+VgN42xbIdkNu55qV750haapV+ymPEBQ==","signed_at":"2026-12-11T07:00:14.855Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
+  dossier.checksum: '{"algorithm":"sha256","hash":"d708cabcd58bd536b69577b14a22d8e832ca40d9e3211a5e4664c913591b5c91"}'
+  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"ZXsAQVlaLBFAuKAuCVRTfmAi+4xtpeIENrlEqNUNJ6zYW2F7xXRBYFYrwD/RkOrmSOzKuMCHMWSKolshAID8AA==","signed_at":"2026-12-11T07:10:40.429Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
 ---
 
 # Ship Issue — Commit, PR, Merge, Teardown
@@ -576,20 +576,28 @@ Runs on EVERY path after Step 3b and before Step 3c: detached, attached with a w
    - That milestone records `ready=marked` or `ready=already` AND its `head=` is a prefix of the current `headRefOid` → this run (or an earlier one) already passed the gate on this exact head. Skip items 2–4 and 6, record `ready=already`.
    - Anything else — still a draft; non-draft with no such record (a human marked it ready early, or the head moved since the record); `ready=unsupported` from Step 3 → run items 2–4. Skip item 6 only when the PR is already non-draft (record `ready=already`, or `unsupported`).
    - **Item 5 runs on every entry**, whatever the branch above.
-2. **Wait for CI on the draft — same-turn, foreground, bounded.** Step 4's discipline with changes for drafts. A draft's `mergeStateStatus` is `DRAFT`, never `CLEAN`, and its `mergeable=MERGEABLE` says nothing about checks, so the gate reads every check itself and requires **at least one `pass`**. If Step 3a accepted zero `pull_request` workflows (the repo provably has none), skip this item, record `ci=none`, and go to item 4. Otherwise, once on entry to this item (and so after every push too, since item 3 returns here), clear any counters a crashed run left behind — `find /tmp -maxdepth 1 \( -name 'ship-ready-<pr-number>-*.stable' -o -name 'ship-ready-<pr-number>-*.skips' \) -delete` (keep the `.start` files: the cap keeps counting across a restart) — then set the Bash `timeout` to `200000` and re-run this batch back-to-back until it prints a `RESULT=` other than `pending`. Never background it, and never end the turn while it is `pending`:
+2. **Wait for CI on the draft — same-turn, foreground, bounded.** Step 4's discipline with changes for drafts. A draft's `mergeStateStatus` is `DRAFT`, never `CLEAN`, and its `mergeable=MERGEABLE` says nothing about checks, so the gate reads every check itself and requires **at least one `pass`**. If Step 3a accepted zero `pull_request` workflows (the repo provably has none), skip this item, record `ci=none`, and go to item 4. Otherwise, once on entry to this item (and so after every push too, since item 3 returns here), clear any counters a crashed run left behind — `find /tmp -maxdepth 1 \( -name 'ship-ready-<pr-number>-*.stable' -o -name 'ship-ready-<pr-number>-*.skips' \) -delete; find /tmp -maxdepth 1 -name 'ship-ready-<pr-number>-*.start' -mmin +70 -delete` (a `.start` younger than the cap plus 10 minutes is kept, so the cap keeps counting across a quick restart; an older one belongs to a run that already hit the cap or died long ago, and a resume days later must get a fresh clock instead of timing out on its first read) — then set the Bash `timeout` to `200000` and re-run this batch back-to-back until it prints a `RESULT=` other than `pending`. Never background it, and never end the turn while it is `pending`:
 
    ```bash
    PR=<pr-number>
-   HEAD=$(gh pr view "$PR" --json headRefOid --jq .headRefOid 2>/dev/null)
-   if [ -z "$HEAD" ]; then echo "RESULT=pending (head unreadable)"; exit 0; fi
+   HEAD=; for t in 1 2 3; do                        # an unreadable head is retried with a pause, never tight-looped
+     HEAD=$(gh pr view "$PR" --json headRefOid --jq .headRefOid 2>/dev/null) && [ -n "$HEAD" ] && break
+     HEAD=; [ "$t" -lt 3 ] && sleep 25
+   done
+   if [ -z "$HEAD" ]; then echo "RESULT=head-unreadable"; exit 0; fi
    B=/tmp/ship-ready-$PR-$HEAD                      # all state is keyed by head: a push starts a fresh count and a fresh clock
    [ -f "$B.start" ] || date +%s >"$B.start"
-   start=$(cat "$B.start"); stable=$(cat "$B.stable" 2>/dev/null || echo 0); skips=$(cat "$B.skips" 2>/dev/null || echo 0); i=0
+   start=$(cat "$B.start"); stable=$(cat "$B.stable" 2>/dev/null || echo 0); skips=$(cat "$B.skips" 2>/dev/null || echo 0); unread=0; i=0
    while [ "$i" -lt 6 ]; do
      i=$((i + 1)); age=$(( $(date +%s) - start ))
      mg=$(gh pr view "$PR" --json mergeable --jq '.mergeable' 2>/dev/null)
-     checks=$(gh pr checks "$PR" --json bucket 2>/dev/null)
-     if [ -z "$checks" ] || [ "$checks" = "[]" ]; then pend=1; fail=0; pass=0; skip=0; else   # nothing registered yet => pending
+     checks=$(gh pr checks "$PR" --json bucket 2>"$B.err"); rc=$?
+     if printf '%s' "$checks" | jq -e 'type=="array"' >/dev/null 2>&1; then unread=0       # rc 8 (= pending) still returns the array
+     elif grep -qi 'no checks reported' "$B.err"; then checks='[]'; unread=0               # nothing registered yet => pending
+     else unread=$((unread + 1)); echo "checks unreadable (rc=$rc): $(head -c 200 "$B.err")"
+       if [ "$unread" -ge 2 ]; then echo "RESULT=checks-unreadable"; exit 0; fi; sleep 25; continue
+     fi
+     if [ "$checks" = "[]" ]; then pend=1; fail=0; pass=0; skip=0; else
        pend=$(printf '%s' "$checks" | jq '[.[]|select(.bucket=="pending")]|length')
        fail=$(printf '%s' "$checks" | jq '[.[]|select(.bucket=="fail" or .bucket=="cancel")]|length')
        pass=$(printf '%s' "$checks" | jq '[.[]|select(.bucket=="pass")]|length')
@@ -612,6 +620,7 @@ Runs on EVERY path after Step 3b and before Step 3c: detached, attached with a w
 
    It reads ALL checks, not only required ones, for the same reason Step 4 does: the merge watcher on the other side of `ready` blocks on any red check. Checks that skip drafts (a paid reviewer gated on `draft == false`) report as `skipping`. Outcomes:
    - `green` → item 4. `failing` → item 3. `conflicting` → item 3's conflict hand-off.
+   - `checks-unreadable` (two consecutive check reads that errored with anything but "no checks reported" — a permission gap such as a token without commit-status read, an API outage) or `head-unreadable` (three head reads 25 s apart failed) → hold at once, never wait it out: post `--status blocked --kv reason=<checks-unreadable|head-unreadable> --kv pr=<pr-number> --kv ready=held`, comment once on the PR with the error line the poll printed, and hand off. An unreadable read is never `pending`.
    - `all-skipped` (two reads, ≥ 60 s after the push, with nothing pending, failing or passing — e.g. a repo whose CI skips drafts entirely) → hold: no ready, no label. Post `--status blocked --kv reason=ci-all-skipped --kv pr=<pr-number> --kv ready=held`, comment once on the PR (`Left as draft: every check skipped on this draft, so CI never judged it. Not marked ready (#5499).`) and hand off. The owner decides whether that repo's CI should run on drafts.
    - `timeout` (60 minutes on one head with no push and no progress — a check stuck queued, a runner offline) → hold the same way with `reason=ready-gate-ci-timeout` and the comment `Left as draft: CI did not finish within 60 minutes on <short head>. Not marked ready (#5499).`
    - **Heartbeat, bounded by that cap:** the fleet stall rule sees only milestones and pushes, so every ~25 minutes on one head (read `age` from the poll output), post `ai-dossier runstate post --issue <issue_number> --phase ship --status awaiting-merge --run <run_id> --kv pr=<pr-number> --kv head=<short PR head> --kv ci_fix_attempts=<n> --kv ship_mode=attached --kv ready=pending --kv heartbeat=true --next ship` and keep polling. The 60-minute cap bounds this to two per head, so a heartbeat can never keep a stuck wait alive. A heartbeat is a liveness marker only: it carries no `verdict_*` on purpose (the verdict for a new head is not known yet), and `ship_mode=attached ready=pending` keeps any reader from treating it as a park. Every path that leaves this gate posts a full record after it (Step 3c item 3b on the detached and attached-with-watcher paths, Step 8 on the self-merge path, or a `blocked` milestone), so a heartbeat is the newest milestone only while this run is still inside the gate.
@@ -629,14 +638,18 @@ Runs on EVERY path after Step 3b and before Step 3c: detached, attached with a w
    if [ -z "$FILES" ] || [ -z "$N" ] || [ "$N" -ge 3000 ] || [ "$N" -gt "$READ" ]; then echo "POLICY-READ-FAILED changedFiles=${N:-?} read=$READ"   # the files API stops at 3000; a short read is a failed read
    elif printf '%s\n' "$FILES" | grep -E "$POLICY_RE"; then echo "POLICY-FILES-MATCH"
    else echo "POLICY-FILES-NONE"; fi
-   # who last marked it ready (empty = never, or still a draft):
-   gh api --paginate "repos/{owner}/{repo}/issues/$PR/timeline" --jq '.[] | select(.event=="ready_for_review") | "\(.actor.login) \(.actor.type)"' | tail -1
+   # who last marked it ready (empty = never, or still a draft), their repo permission, and who this run is:
+   LAST=$(gh api --paginate "repos/{owner}/{repo}/issues/$PR/timeline" --jq '.[] | select(.event=="ready_for_review") | "\(.actor.login) \(.actor.type)"' | tail -1)
+   ACTOR=${LAST% *}; ATYPE=${LAST##* }
+   PERM=; [ -n "$ACTOR" ] && PERM=$(gh api "repos/{owner}/{repo}/collaborators/$ACTOR/permission" --jq .permission 2>/dev/null)
+   ME=$(gh api user --jq .login 2>/dev/null) || ME=                 # 403 under a GitHub App token: ME stays empty
+   echo "ready_by=${ACTOR:-none} type=${ATYPE:-none} permission=${PERM:-unknown} me=${ME:-app-token}"
    ```
 
    The list covers the review gate (approvals policy, classifiers, the security reviewer, CODEOWNERS) and the merge gate (auto-merge watcher and its wake-list drift check, merge-bypass detector, deploy-skip guard). Renames count on both sides (`previous_filename`). Extend `POLICY_RE` with any path the repo's agent instructions (AGENTS.md / CLAUDE.md) name as review policy. `POLICY-READ-FAILED` (an API error, an empty list, fewer files read than `changedFiles` reports, or ≥ 3000 changed files the API cannot fully list) is never `NONE`: retry once, still failed → hold with `reason=policy-read-failed`.
 
    On `POLICY-FILES-MATCH` (or a failed read):
-   - **Owner-readied → hands off.** The PR is non-draft AND its last `ready_for_review` actor is a human (`type` `User`, login not ending in `[bot]`) AND no trusted ship milestone for this PR records `ready=marked` (so this dossier did not mark it). The owner has made the call: change NOTHING on the PR — no `--undo`, no label added or removed — and never apply `auto-merge` yourself. Post `--status blocked --kv reason=policy-owner-owns-merge --kv pr=<pr-number> --kv ready=owner` (once per head) and STOP; the owner merges or labels it.
+   - **Owner-readied → hands off.** ALL of: the PR is non-draft; its last `ready_for_review` actor is a human (`type` `User`, login not ending in `[bot]`); that actor has `admin` permission on the repo; that actor is not the identity running this dossier (not `imboard-agent[bot]` or any `[bot]`, and not `ME` where `gh api user` answers — a run on a box whose gh is the owner's own login can never self-exempt); and no trusted ship milestone for this PR records `ready=marked` (item 6 posts one the moment it marks ready, so a crash after item 6 can never look owner-readied). A non-admin human marking a policy PR ready does NOT exempt it: that is the hold path below. The owner has made the call: change NOTHING on the PR — no `--undo`, no label added or removed — and never apply `auto-merge` yourself. Post `--status blocked --kv reason=policy-owner-owns-merge --kv pr=<pr-number> --kv ready=owner` (once per head) and STOP; the owner merges or labels it.
    - **Otherwise → hold, closing every merge path.** In this order: if the repo's watcher honours a hold label (imboard: `hold`), add it first — it is atomic, while removing `auto-merge` races a scan in flight; then remove `auto-merge` (`gh api -X DELETE repos/{owner}/{repo}/issues/<pr-number>/labels/auto-merge`, a 404 is fine); then `gh pr merge <pr-number> --disable-auto` (an "auto-merge is not enabled" error is fine); then, if the PR is non-draft, `gh pr ready <pr-number> --undo` (best-effort). **Then confirm the merge paths are closed** — `gh pr view <pr-number> --json labels,autoMergeRequest`: no `auto-merge` label AND `autoMergeRequest` null. That, not draft state, is the hard requirement: retry the removal and `--disable-auto` once, and if either is still armed, post `--status blocked --kv reason=policy-hold-unarmed-failed --kv pr=<pr-number> --kv ready=held`, say on the PR and the issue that the PR can still merge and needs the owner now, and STOP. Comment once on the PR (skip if a comment from this identity already says it for this head): `Left as draft on purpose: this PR changes review-policy file(s) <paths>. The owner marks it ready (#5499).` Apply the Guiding Principle hand-off on the issue (`decision-pending`, naming the PR and the paths), post `--status blocked --kv reason=policy-file-owner-ready --kv pr=<pr-number> --kv ready=held` (or `reason=policy-read-failed`), and STOP. The worktree stays in place.
 6. **Mark ready and confirm.**
 
@@ -646,13 +659,15 @@ Runs on EVERY path after Step 3b and before Step 3c: detached, attached with a w
    ```
 
    `true` or an error → retry once. On a GraphQL deprecation error (Projects-classic repos, the same failure Step 3c item 1 routes around), use the mutation directly: `gh api graphql -f query='mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}' -f id="$(gh pr view <pr-number> --json id --jq .id)"`. Still a draft → post `--status blocked --kv reason=ready-failed --kv pr=<pr-number> --kv ready=held`, comment the error on the PR, hand off. Never apply `auto-merge` to a PR you could not mark ready.
+
+   **The moment `isDraft` reads `false`, before anything else (before any label), post** `ai-dossier runstate post --issue <issue_number> --phase ship --status awaiting-merge --run <run_id> --kv pr=<pr-number> --kv head=<short PR head> --kv ci_fix_attempts=<n> --kv ship_mode=attached --kv ready=marked --kv ci=<ran|none> --next ship` (batch: on the anchor, `--phase batch-ship --kv batch=<batch_id> --next batch-ship`). It is what item 1 and item 5 read on a resumed run: without it, a crash between here and Step 3c's record would leave a ready PR whose readiness this run cannot prove it caused.
 7. **After ready, the diff is frozen.** Do not push to the PR again unless a check that only runs on ready PRs fails (Step 4/5 handles it on the attached path) or a human reviewer asks. Each such push re-runs the paid reviewers: count it as `post_ready_pushes=<n>` on Step 8's milestone (`0` on a clean run). Carry `ready=marked|already|unsupported` and `ci=ran|none` onto Step 3c item 3b's record and Step 8.
 
 ### Step 3c: Ship Mode — attached or detached
 
 `ship_mode` decides whether this run drives the merge or hands it off.
 
-**`attached` (default)** — continue to Step 4 and run the phase to its end: CI wait, merge, merge confirmation, deploy confirmation, teardown, final milestone. Nothing below changes. **One exception on a repo with an auto-merge watcher**: full-cycle-issue Phase 5 item 5 authorizes the merge HERE by applying `auto-merge` as soon as Step 3b.5 has marked the PR ready, and Steps 4–6 then do not run — so Step 3a.5's gate must have cleared, and Step 3b.5 must have marked the PR ready, before that label goes on, exactly as in `detached`. That path applies and confirms the label exactly as items 1–2 below and then posts item 3b's record (`ship_mode=attached merge_mechanism=watcher ship_evidence=watcher-workflow`, with the post-gate `head=`, `ci_fix_attempts=`, `verdict_*`, `ready=`, `ci=`), so Step 8 has a milestone after Step 3b.5 to restate.
+**`attached` (default)** — continue to Step 4 and run the phase to its end: CI wait, merge, merge confirmation, deploy confirmation, teardown, final milestone. Nothing below changes. **One exception on a repo with an auto-merge watcher**: full-cycle-issue Phase 5 item 5 authorizes the merge HERE by applying `auto-merge` as soon as Step 3b.5 has marked the PR ready, and Steps 4–6 then do not run — so Step 3a.5's gate must have cleared, and Step 3b.5 must have marked the PR ready, before that label goes on, exactly as in `detached`. That path applies and confirms the label exactly as items 1–2 below and then posts item 3b's record (`ship_mode=attached merge_mechanism=watcher ship_evidence=watcher-workflow`, with the post-gate `head=`, `ci_fix_attempts=`, `verdict_*`, `ready=`, `ci=`), so Step 8 has a milestone after Step 3b.5 to restate. **The self-merge path (no watcher) posts it too**, before Step 4: `ship_mode=attached merge_mechanism=none ship_evidence=self-merge`, same post-gate keys — the gate's verdict must never live only in the session's memory.
 
 **`detached`** — park the PR and end the run here. Preconditions: Step 3a passed AND Step 3a.5's verdict-freshness gate cleared AND Step 3b.5 marked the PR ready (`isDraft=false`; a held draft never parks) AND the full review round (review-issue, `phase=review status=done`) completed on this run's issue — **every ship mode, attached or detached, merges only after the full review round**; parking is a merge authorization, not a way around review (an agent that requested native auto-merge before its review round was permission-blocked as "Merge Without Review" — ai-dossier#795 / PR #837). Handing a PR with zero `pull_request` runs to the watcher is how a change reaches the base branch with no CI at all, and handing it one whose head no conformance verdict covers is how it reaches the base branch unreviewed — do not apply `auto-merge` until all three are satisfied.
 
@@ -723,31 +738,46 @@ green read as **unconfirmed**.
 
 Merge gate — two conditions, **both confirmed on two consecutive reads ≥20s apart**: (1) `mergeStateStatus` is `CLEAN` (`gh pr view <pr-number> --json mergeStateStatus`); (2) `gh pr checks <pr-number>` shows **zero** `pending` and **zero** `fail`/`cancel`.
 
-Run this **bounded poll batch** — up to 6 reads (~2.5 min), then it EXITS with a `RESULT=` line. On entry to Step 4 (and after every Step 5 push) first clear stale counters: `find /tmp -maxdepth 1 -name 'ship-stable-<pr-number>-*' -delete` — a crashed run's `stable=1` must never count toward a new pair. It persists the consecutive-clean counter to a file so two-in-a-row survives across re-runs, and reads `bucket` from `--json`, so a skipped job never blocks and an unreported-checks window never false-greens:
+Run this **bounded poll batch** — up to 6 reads (~2.5 min), then it EXITS with a `RESULT=` line. On entry to Step 4 (and after every Step 5 push) first clear stale state: `find /tmp -maxdepth 1 -name 'ship-stable-<pr-number>-*' ! -name '*.start' -delete; find /tmp -maxdepth 1 -name 'ship-stable-<pr-number>-*.start' -mmin +70 -delete` — a crashed run's `stable=1` must never count toward a new pair, and a days-old clock must not time out a fresh wait. It persists the consecutive-clean counter to a file so two-in-a-row survives across re-runs, and reads `bucket` from `--json`, so a skipped job never blocks and an unreported-checks window never false-greens:
 
 ```bash
-SF=/tmp/ship-stable-<pr-number>-$(gh pr view <pr-number> --json headRefOid --jq .headRefOid 2>/dev/null); stable=$(cat "$SF" 2>/dev/null || echo 0); i=0   # keyed by head: a push resets the count
+PR=<pr-number>
+HEAD=; for t in 1 2 3; do
+  HEAD=$(gh pr view "$PR" --json headRefOid --jq .headRefOid 2>/dev/null) && [ -n "$HEAD" ] && break
+  HEAD=; [ "$t" -lt 3 ] && sleep 25
+done
+if [ -z "$HEAD" ]; then echo "RESULT=head-unreadable"; exit 0; fi     # never key state on an empty sha
+SF=/tmp/ship-stable-$PR-$HEAD                                           # keyed by head: a push resets the count and the clock
+[ -f "$SF.start" ] || date +%s >"$SF.start"
+start=$(cat "$SF.start"); stable=$(cat "$SF" 2>/dev/null || echo 0); unread=0; i=0
 while [ "$i" -lt 6 ]; do
-  i=$((i + 1))
-  mss=$(gh pr view <pr-number> --json mergeStateStatus --jq '.mergeStateStatus' 2>/dev/null)
-  checks=$(gh pr checks <pr-number> --json bucket 2>/dev/null)
-  if [ -z "$checks" ]; then pend=1; fail=0; else      # no checks reported yet => not ready
+  i=$((i + 1)); age=$(( $(date +%s) - start ))
+  mss=$(gh pr view "$PR" --json mergeStateStatus --jq '.mergeStateStatus' 2>/dev/null)
+  checks=$(gh pr checks "$PR" --json bucket 2>"$SF.err"); rc=$?
+  if printf '%s' "$checks" | jq -e 'type=="array"' >/dev/null 2>&1; then unread=0
+  elif grep -qi 'no checks reported' "$SF.err"; then checks='[]'; unread=0
+  else unread=$((unread + 1)); echo "checks unreadable (rc=$rc): $(head -c 200 "$SF.err")"
+    if [ "$unread" -ge 2 ]; then echo "RESULT=checks-unreadable"; exit 0; fi; sleep 25; continue
+  fi
+  if [ "$checks" = "[]" ]; then pend=1; fail=0; else      # no checks reported yet => not ready
     pend=$(printf '%s' "$checks" | jq '[.[]|select(.bucket=="pending")]|length')
     fail=$(printf '%s' "$checks" | jq '[.[]|select(.bucket=="fail" or .bucket=="cancel")]|length')
   fi
-  echo "read $i/6: mss=$mss pending=$pend failing=$fail stable=$stable"
+  echo "read $i/6: age=${age}s mss=$mss pending=$pend failing=$fail stable=$stable"
   if [ "$fail" -gt 0 ]; then echo 0 >"$SF"; echo "RESULT=failing"; exit 0; fi
   if [ "$mss" = "CLEAN" ] && [ "$pend" -eq 0 ]; then stable=$((stable + 1)); else stable=0; fi
   if [ "$stable" -ge 2 ]; then echo 0 >"$SF"; echo "RESULT=green"; exit 0; fi
+  if [ "$stable" -eq 0 ] && [ "$age" -ge 3600 ]; then echo "RESULT=timeout age=${age}s"; exit 0; fi
   [ "$i" -lt 6 ] && sleep 25
 done
-echo "$stable" >"$SF"; echo "RESULT=pending stable=$stable"
+echo "$stable" >"$SF"; echo "RESULT=pending stable=$stable age=${age}s"
 ```
 
 Set the Bash tool `timeout` to `200000` (200s) so the batch isn't cut off mid-poll. Then:
 
 - `RESULT=green` ⇒ two consecutive confirmed-clean reads. Go to **Step 6 now, in this same turn**.
 - `RESULT=failing` ⇒ **Step 5**.
+- `RESULT=timeout` (60 minutes on one head with no progress), `RESULT=checks-unreadable` or `RESULT=head-unreadable` ⇒ do NOT merge and do NOT keep polling: post `--status blocked --kv reason=<ci-wait-timeout|checks-unreadable|head-unreadable> --kv pr=<pr-number>`, comment once on the PR with the last poll line, and apply Step 5 item 5's hand-off. The wait is bounded on every outcome.
 - `RESULT=pending` ⇒ **immediately run the batch again. Do NOT yield, do NOT background, do
   NOT end your turn.** Keep re-running back-to-back until it returns green or failing (~8–10
   batches covers a ~20-min CI; do NOT stop polling at the 12-min mark). Each re-run resumes
@@ -1004,6 +1034,7 @@ ai-dossier runstate post --issue <issue_number> --phase ship --status done --run
   --kv merge_mechanism=<watcher|native|none> \
   --kv ship_evidence=<watcher-workflow|auto-merge-request-set|auto-merge-request-null-fallback|no-mechanism|self-merge> \
   --kv ready=<marked|already|unsupported> \
+  --kv ci=<ran|none> \
   --kv post_ready_pushes=<n>
 ```
 
@@ -1068,7 +1099,7 @@ Let the CLI stamp `at=` and compute `next=report` — do not pass either; never 
 | Merge conflicts | Needs human judgment. Stop and hand off on the issue (`decision-pending` label + comment describing the conflicting files and why an automatic resolution isn't safe) — do not guess at a resolution, do not open a new issue. |
 | Detached run looks unfinished | It is — by design. A `ship awaiting-merge` milestone with no `ship done` after it is a parked PR, not a failure. The tail run (`full cycle issue <n>`) resumes at `ship-teardown` once the PR merges. |
 | `reason=no-merge-mechanism` / parked PRs that never merge | The repo has no auto-merge watcher and the PR carries no native auto-merge request (`autoMergeRequest=null`) — the label alone merges nothing (ai-dossier#860: every PR of a 2026-09-25 fleet parked on a label nothing watched). Step 3c item 0 now detects this before parking and runs attached instead, and item 3 falls back to attached (no unbounded merge watch) when a requested auto-merge reads back `autoMergeRequest=null` (ai-dossier#874/#887 — sched's PR watch only waits, it never merges); if you still find such a PR, resume ship attached on the milestone's `pr=`. Do NOT `gh pr merge --auto` a PR whose review round has not completed — that is an unreviewed merge and is permission-blocked (#795 / PR #837). |
-| PR still a draft / `ready=held` | By design when Step 3b.5 could not finish: `reason=ready-gate-ci-red` (CI red after 2 attempts), `ready-gate-conflict`, `verdict-stale-not-met`, `policy-file-owner-ready` (the owner marks review-policy PRs ready — never do it yourself), `policy-read-failed` (the PR file list could not be read twice, or the PR has ≥ 3000 files — re-run item 5 once the API answers, or have the owner decide), `ci-all-skipped` (every check skipped on the draft), `ready-gate-ci-timeout` (60 minutes on one head with no push and no progress), `policy-hold-unarmed-failed` (the `auto-merge` label or native auto-merge could not be removed from a policy PR — it can still merge; owner now), `policy-owner-owns-merge` (`ready=owner`: the owner marked a policy PR ready — the run changes nothing), or `ready-failed` (`gh pr ready` and the GraphQL fallback both failed). The PR comment names the cause. Fix the cause and re-enter Step 3b.5; never mark ready to get past a red gate. |
+| PR still a draft / `ready=held` | By design when Step 3b.5 could not finish: `reason=ready-gate-ci-red` (CI red after 2 attempts), `ready-gate-conflict`, `verdict-stale-not-met`, `policy-file-owner-ready` (the owner marks review-policy PRs ready — never do it yourself), `policy-read-failed` (the PR file list could not be read twice, or the PR has ≥ 3000 files — re-run item 5 once the API answers, or have the owner decide), `ci-all-skipped` (every check skipped on the draft), `ready-gate-ci-timeout` (60 minutes on one head with no push and no progress), `policy-hold-unarmed-failed` (the `auto-merge` label or native auto-merge could not be removed from a policy PR — it can still merge; owner now), `checks-unreadable` / `head-unreadable` (the token cannot read the PR's checks or head — e.g. a GitHub App without commit-status read; fix the permission, then re-enter the gate), `policy-owner-owns-merge` (`ready=owner`: the owner marked a policy PR ready — the run changes nothing), or `ready-failed` (`gh pr ready` and the GraphQL fallback both failed). The PR comment names the cause. Fix the cause and re-enter Step 3b.5; never mark ready to get past a red gate. |
 | Watcher never merges a labeled PR that is still a draft | Expected: auto-merge watchers skip drafts. Nothing in this dossier labels a draft — if one exists, an earlier version or a human did it. Run Step 3b.5 on it. |
 | `--delete-branch` fails in worktree | Expected — don't use it. Clean up in Step 7. |
 | Pool return fails | Not an error — fall back to manual worktree remove. |
