@@ -1,10 +1,10 @@
 {
   "evidence_schema_version": "1.0.0",
   "dossier": "imboard-ai/git/ship-issue",
-  "version": "1.21.2",
+  "version": "1.21.3",
   "checksum": {
     "algorithm": "sha256",
-    "hash": "632e909e6e3926bfb82bc2c0f807bbd9e9e3efa1ae9ae8811803a9d2ea000089"
+    "hash": "64524ebcf1597a06b3c3f4f4abcea6de76806af714f491aa7df3231e17a123fb"
   },
   "entries": [
     {
@@ -59,6 +59,17 @@
         {
           "provider": "claude-code",
           "session": "4f428431-6540-4ba2-a1c6-444acb2a647a"
+        }
+      ]
+    },
+    {
+      "anchor": "Step 3b.5: Ready Gate — draft → ready for review (#5499)",
+      "rationale": "1.21.3: 60-min no-push cap; heartbeats every ~25 min marked heartbeat=true, liveness only (no verdict_*), batch uses --next batch-ship; stale counters cleared on gate/Step 4 entry; short file read = failed read; CODEOWNERS and deploy-skip/wake-list guards are policy; policy hold must confirm auto-merge label and native auto-merge are off, else hard block.",
+      "created_at": "2026-12-11T07:00:19.102Z",
+      "evidence": [
+        {
+          "provider": "claude-code",
+          "session": "d5d70a09-74f5-4088-b2c0-24f86810795b"
         }
       ]
     }
