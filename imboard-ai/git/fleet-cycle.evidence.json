@@ -1,10 +1,10 @@
 {
   "evidence_schema_version": "1.0.0",
   "dossier": "imboard-ai/git/fleet-cycle",
-  "version": "1.13.1",
+  "version": "1.13.2",
   "checksum": {
     "algorithm": "sha256",
-    "hash": "abdeec5d5e573db9fad8a4cdc97854f1ca107461fd49ef6eda24c342cdbbc89a"
+    "hash": "5002ee8924216269104542ba41dd6124c277197222ddb7438dcf89032553a021"
   },
   "entries": [
     {
