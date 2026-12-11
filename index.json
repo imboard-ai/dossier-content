@@ -855,7 +855,7 @@
     {
       "name": "imboard-ai/git/setup-issue-workflow",
       "title": "Setup Issue Workflow",
-      "version": "1.14.9",
+      "version": "1.14.10",
       "path": "imboard-ai/git/setup-issue-workflow.ds.md",
       "description": "Create a workflow for GitHub issues: fetch issue details, create appropriately named branches, set up git worktrees with environment warmup (or claim from a pre-warmed pool), and generate planning files; in batch mode (batch_id) it creates the shared batch branch for the batch anchor instead",
       "category": [
@@ -867,7 +867,7 @@
         }
       ],
       "published_by": "yuvaldim",
-      "published_at": "2026-12-11T06:42:43.935Z"
+      "published_at": "2026-12-11T06:46:15.436Z"
     },
     {
       "name": "imboard-ai/git/ship-issue",
