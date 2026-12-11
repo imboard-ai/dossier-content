@@ -421,7 +421,7 @@
     {
       "name": "imboard-ai/git/finish-issue-workflow",
       "title": "Finish Issue Workflow",
-      "version": "1.0.3",
+      "version": "1.1.0",
       "path": "imboard-ai/git/finish-issue-workflow.ds.md",
       "description": "Comprehensive pre-PR workflow that performs git preparation, security scans, code cleanup, quality checks, testing, and creates a properly formatted pull request with context-aware review recommendations.",
       "category": [
@@ -440,7 +440,7 @@
         }
       ],
       "published_by": "yuvaldim",
-      "published_at": "2026-10-07T11:58:42.615Z"
+      "published_at": "2026-12-11T06:41:34.863Z"
     },
     {
       "name": "imboard-ai/git/fleet-cycle",
