@@ -1,10 +1,10 @@
 {
   "evidence_schema_version": "1.0.0",
   "dossier": "imboard-ai/git/setup-issue-workflow",
-  "version": "1.14.11",
+  "version": "1.14.12",
   "checksum": {
     "algorithm": "sha256",
-    "hash": "482f151ccf955f54a7856d62dcae72ecdd6c85c92ede094fa94066587896cd61"
+    "hash": "4b2fec9a63d5cf67416f03ba33634f41cda13028d37a9cfc916f788e68e9e4e1"
   },
   "entries": [
     {
