@@ -4,7 +4,7 @@ description: 'Create a workflow for GitHub issues: fetch issue details, create a
 metadata:
   dossier.dossier_schema_version: '1.0.0'
   dossier.title: 'Setup Issue Workflow'
-  dossier.version: '1.14.9'
+  dossier.version: '1.14.10'
   dossier.protocol_version: '"1.0"'
   dossier.status: 'Stable'
   dossier.last_updated: '2026-12-11'
@@ -17,8 +17,8 @@ metadata:
   dossier.external_references: '[{"description":"GitHub CLI documentation","required":false,"trust_level":"trusted","type":"documentation","url":"https://cli.github.com/"},{"description":"Official git documentation","required":false,"trust_level":"trusted","type":"documentation","url":"https://git-scm.com/docs/git-worktree"},{"description":"GitHub CLI documentation","required":false,"trust_level":"trusted","type":"documentation","url":"https://cli.github.com/manual/"},{"description":"External reference: conventionalcommits.org","required":false,"trust_level":"trusted","type":"documentation","url":"https://www.conventionalcommits.org/"}]'
   dossier.inputs: '{"optional":[{"default":"imboard-ai/git/warm-worktree","description":"Which warm-worktree dossier to run for worktree warmup. Override this to use a project-specific warmup (e.g., imboard-ai/imboard/warm-worktree-pnpm-ssm for pnpm+SSM projects).","name":"warmup_dossier","type":"string"},{"default":"auto","description":"Target branch to branch from and merge into. Overrides issue body parsing (''merges into `<branch>`''). Use for epic sub-issues or when the target is not main.","name":"base_branch","type":"string"},{"description":"Runstate run id minted by gate-issue; pass through unchanged. In batch mode this is the batch''s run id (minted against the anchor issue).","name":"run_id","type":"string"},{"description":"Batch id slug (e.g. b-2026-08-29-01). When set, run in BATCH MODE: one run per batch against the batch ANCHOR issue — creates the shared branch batch/<batch_id>-<date> from base, skips per-issue branch naming and the planning scaffold, and posts phase=batch-setup on the anchor. Unset = ordinary per-issue mode.","name":"batch_id","type":"string"}]}'
   dossier.authors: '[{"name":"Yuval Dimnik"}]'
-  dossier.checksum: '{"algorithm":"sha256","hash":"174737cb8fb31fe255f093e296f72514eb7e142f94654e9626578cc218fd916a"}'
-  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"9OagD8SJToEpvWqatcgXhYtE0/cC1Z65yLsMsmD3pDy+4pZlYXkvcuQ4ryUwVK1hLmCZg6qKyHi1yMogcjZhCg==","signed_at":"2026-12-11T06:39:59.904Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
+  dossier.checksum: '{"algorithm":"sha256","hash":"5240b54c5e085552176ad8adaeeb26bff2b78d24a9fcecc5900b72dc941205ee"}'
+  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"IWcCjc9zVFNT2dN//Ylc/jE/R9EMK1wjcIqe9vYzsIiKkIINbIUBzlw0VgmCurIewMKCPn/vywsmUFevUSPGCA==","signed_at":"2026-12-11T06:45:57.349Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
 ---
 
 # Setup Issue Workflow
@@ -300,9 +300,14 @@ Next steps:
 
 3. Start working on the issue!
 
-4. When done, create a draft PR, and mark it ready once CI is green and fixes are pushed:
+4. When done, create a draft PR:
    gh pr create --draft --base <BASE_BRANCH> --title "<title>" --body "Closes #<NUMBER>"
+
+5. Later, once CI is green and every fix is pushed (not right after creating it):
    gh pr ready <PR_NUMBER>
+   Never mark it ready yourself if it changes a review-policy file
+   (.claude/approvals.yml, .claude/classifiers/**, or a path the repo's
+   agent instructions name) — leave it a draft for the owner.
 ```
 
 ### Step 11: Runstate Milestone
