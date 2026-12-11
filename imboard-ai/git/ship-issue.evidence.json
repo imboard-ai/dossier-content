@@ -1,10 +1,10 @@
 {
   "evidence_schema_version": "1.0.0",
   "dossier": "imboard-ai/git/ship-issue",
-  "version": "1.21.0",
+  "version": "1.21.1",
   "checksum": {
     "algorithm": "sha256",
-    "hash": "5f38bf152c25bcd7cf25b53a838c98308f3d0ae458ca03552224155ede548d76"
+    "hash": "737634bac857f101c434a3988d79f6da5a30e9a92e4362e00644b073b4f72f6a"
   },
   "entries": [
     {
@@ -33,6 +33,17 @@
       "anchor": "Step 3b.5: Ready Gate — draft → ready for review (#5499)",
       "rationale": "Paid per-run PR reviewers skip drafts and re-run on every push/edit to a ready PR. Opening ready and then pushing the enable-CI commit, verdict body rewrite and CI fixes paid one run per event (~785/month est. vs ~300). PRs now open as drafts and are marked ready only after CI is green and fixes are pushed; review-policy PRs are left draft for the owner (imboard-ai/imboard-monorepo#5499).",
       "created_at": "2026-12-11T06:42:16.611Z",
+      "evidence": [
+        {
+          "provider": "claude-code",
+          "session": "4f428431-6540-4ba2-a1c6-444acb2a647a"
+        }
+      ]
+    },
+    {
+      "anchor": "Step 3b.5: Ready Gate — draft → ready for review (#5499)",
+      "rationale": "1.21.1 review fixes: green needs >=1 passing check and a 60s post-push wait; ci=none with no PR workflows; policy hold runs every entry, fails closed, catches renames, covers merge-gate files; heartbeat milestones; detached and batch park milestones carry post-gate head/fix count/verdict so tails don't false-drift and batches show parked.",
+      "created_at": "2026-12-11T06:46:06.296Z",
       "evidence": [
         {
           "provider": "claude-code",
