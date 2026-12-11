@@ -872,7 +872,7 @@
     {
       "name": "imboard-ai/git/ship-issue",
       "title": "Ship Issue — Commit, PR, Merge, Deploy, Teardown",
-      "version": "1.21.3",
+      "version": "1.21.4",
       "path": "imboard-ai/git/ship-issue.ds.md",
       "description": "Commit changes, push, open a DRAFT PR, mark it ready only once CI is green (#5499), then either drive it to a confirmed merge and deploy (attached) or park it on auto-merge and stop (detached); in batch mode (batch_id set): ship the batch PR from the batch branch — per-member PR sections, Closes #N per member, rebase-merged so one commit per member issue lands on the base branch",
       "category": [
@@ -893,7 +893,7 @@
         }
       ],
       "published_by": "yuvaldim",
-      "published_at": "2026-12-11T07:00:21.129Z"
+      "published_at": "2026-12-11T07:10:49.040Z"
     },
     {
       "name": "imboard-ai/git/slot-cycle",
