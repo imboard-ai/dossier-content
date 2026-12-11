@@ -631,7 +631,7 @@
     {
       "name": "imboard-ai/git/issue-workflows-guide",
       "title": "Issue Workflows Guide",
-      "version": "1.6.3",
+      "version": "1.7.0",
       "path": "imboard-ai/git/issue-workflows-guide.ds.md",
       "description": "Reference guide for the issue workflow family — explains when to use each workflow, how they compose from shared sub-dossiers, and available flags",
       "category": [
@@ -651,7 +651,7 @@
         }
       ],
       "published_by": "yuvaldim",
-      "published_at": "2026-10-15T07:06:36.113Z"
+      "published_at": "2026-12-11T06:41:41.737Z"
     },
     {
       "name": "imboard-ai/git/member-cycle",
