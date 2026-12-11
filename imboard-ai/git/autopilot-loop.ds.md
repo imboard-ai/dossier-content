@@ -4,10 +4,10 @@ description: 'Progress a repository''s GitHub backlog unattended for hours: each
 metadata:
   dossier.dossier_schema_version: '1.0.0'
   dossier.title: 'Autopilot Loop — Unattended, Budget-Gated Backlog Orchestration'
-  dossier.version: '1.2.1'
+  dossier.version: '1.3.0'
   dossier.protocol_version: '"1.0"'
   dossier.status: 'Draft'
-  dossier.last_updated: '2026-09-29'
+  dossier.last_updated: '2026-12-11'
   dossier.objective: 'Progress a repository''s GitHub backlog unattended for hours: each self-paced cycle checks a usage budget, picks the highest-value unit of work, dispatches cheaper worker agents that take it to a green-CI PR, reviews and merges it as the orchestrator, verifies releases, files follow-ups, and logs every cycle to a pinned tracking issue that doubles as the owner''s steering channel'
   dossier.category: '["development"]'
   dossier.tags: '["github","autonomous","orchestration","loop","autopilot","budget","observability","review","full-cycle"]'
@@ -18,8 +18,8 @@ metadata:
   dossier.inputs: '{"optional":[{"default":40,"description":"Stop the loop when the weekly (7-day) model usage reaches this percentage. The meter is usually account-wide, so other sessions count too.","name":"budget_cap_percent","type":"number"},{"default":85,"description":"When the short (e.g. 5-hour) usage window reaches this percentage, wait for its reset instead of stopping.","name":"short_window_pause_percent","type":"number"},{"description":"Shell command that prints current usage percentages (weekly and short window). If absent or failing, the loop must NOT dispatch new work until a reading succeeds.","example":"python3 ~/projects/general/ai-usage/ai-usage.py --no-cache","name":"usage_command","type":"string"},{"default":"merge","description":"What the loop may do without asking: ''pr'' (open PRs only), ''merge'' (merge after green CI + orchestrator review), ''release'' (merge and let releases publish). The owner sets this at kickoff.","name":"authority","type":"string"},{"default":"sonnet","description":"Model for worker subagents that implement issues. The orchestrator itself should be the strongest available model; workers can be a cheaper tier.","name":"worker_model","type":"string"},{"default":2,"description":"Concurrent worker units per cycle. Review time, not tokens, is the real bottleneck: 2 is the sustainable default; raise only for trivially reviewable work.","name":"max_parallel_workers","type":"number"},{"default":6,"description":"Run an independent lessons-learned review every N hours of loop time.","name":"lessons_interval_hours","type":"number"},{"description":"Existing issue number to use as the loop''s log/steering channel. If omitted, the loop creates and pins one.","name":"log_issue","type":"number"},{"default":"user-interaction-needed","description":"Label for issues blocked on something only the owner can do (accounts, secrets, purchases, external settings).","name":"owner_action_label","type":"string"},{"default":"sonnet","description":"Model for the per-cycle backlog triage subagent (labels every open issue P0–P3, flags overlaps and already-resolved items, emits a ranked queue). Cheap tier is fine; the orchestrator reviews its labels.","name":"triage_model","type":"string"},{"default":"P0-critical,P1-high,P2-medium,P3-low","description":"Priority label names, highest first. Created at kickoff if missing.","name":"priority_labels","type":"string"}],"required":[{"description":"GitHub repository to work on, as owner/name. The local checkout must be the current working directory (or its parent for nested layouts).","example":"imboard-ai/ai-dossier","name":"repo","type":"string"}]}'
   dossier.outputs: '{"files":[]}'
   dossier.authors: '[{"name":"Yuval Dimnik"}]'
-  dossier.checksum: '{"algorithm":"sha256","hash":"81c5004c707f380263198b793740ad45c91a777adb3f61084e386b8627a0d1dd"}'
-  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","key_id":"imboard-ai","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"d8pu96qg4+t9sP20CaidCFnn/vKJELHjb4J/QHfPKJDSv+qsN96OuRFptjTgS4Tn7y1F+UB9uPhgBr0uYJNnBg==","signed_at":"2026-10-07T11:57:29.733Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
+  dossier.checksum: '{"algorithm":"sha256","hash":"9086cd658852c387403306adb11928192f1f1c87fa1c2487f4d6d9d52404ec1b"}'
+  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"trFttgFb84H/o3hT+KTOPydrSkQZk3G0hrnuoLi77zGgsbwrBeIPdyvrlz+kEtYKVXtcN2yj+3b6ysmhNBZLDQ==","signed_at":"2026-12-11T06:39:49.266Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
 ---
 
 # Autopilot Loop — Unattended, Budget-Gated Backlog Orchestration
@@ -63,7 +63,7 @@ This dossier encodes a procedure that was run for 11+ cycles on a real repo (25+
 3. **Health of main.** List non-green workflow runs on the default branch since the last cycle, and compare published package versions against the versions on main. Anything red or missing becomes this cycle's first item, or a filed issue. This catches failures that a later green run masks.
 4. **In-flight work + stall check (every wakeup).** Don't start workers beyond `max_parallel_workers`. Don't rely only on workers notifying you: a worker can stop at an internal "wait for CI" step, or go idle mid-task, and never report. So on every wakeup, list worktrees and open PRs:
    - Any worker whose PR or worktree hasn't changed in ≥30 minutes gets pinged with explicit next steps.
-   - A **dirty worktree with no recent commit** is stalled mid-work. Tell the worker to commit, push, and open the PR.
+   - A **dirty worktree with no recent commit** is stalled mid-work. Tell the worker to commit, push, and open the PR as a draft.
    - Schedule the fallback wakeup at ≤30 minutes while workers are in flight.
 5. **Budget changes.** When the owner raises or lowers the cap, record it on the log issue and apply it from the next gate check.
 
@@ -102,9 +102,11 @@ Spawn one background worker per unit with `worker_model`. The prompt MUST contai
 You are a worker in an unattended autopilot loop for <repo> (checkout: <path>).
 Resolve <issues> in ONE PR, following <single-issue procedure> INCLUDING its
 review phase (spawn a review agent; for security/scoring work make it ADVERSARIAL:
-"find inputs/paths that still get through"). STOP BEFORE MERGING: once CI is
-green and review findings of MEDIUM+ are fixed, report back; the orchestrator
-reviews and merges. Don't pause for questions; record judgment calls in the PR.
+"find inputs/paths that still get through"). Open the PR as a DRAFT
+(gh pr create --draft) and leave it a draft: do NOT run gh pr ready.
+STOP BEFORE MERGING: once CI is green and review findings of MEDIUM+ are fixed
+and pushed, report back; the orchestrator reviews, marks it ready and merges.
+Don't pause for questions; record judgment calls in the PR.
 
 Worktree: NEVER edit/checkout in the main checkout. Create your own with an
 ABSOLUTE path: git -C <main> worktree add <abs-worktrees-dir>/<branch> -b <branch> origin/<default>.
@@ -138,6 +140,7 @@ For every PR a worker reports ready:
    - **Scoring, parsing and security features get ≥5 adversarial inputs** before merge (bypasses, not just happy paths).
    - Behaviour changes that could hit other actors (new refusals, schema bumps, changed defaults) are noted in the cycle log.
    - Claims about "it works on this repo" are verified on this repo (e.g. a merge-mechanism fix that doesn't fire on a repo with native auto-merge enabled).
+3b. **Mark ready only now (imboard-ai/imboard-monorepo#5499).** Worker PRs stay drafts until the orchestrator's review is finished and every fix it asked for is pushed and green: paid reviewers that skip drafts (an LLM security reviewer, Claude Approvals) then judge the final diff once. `gh pr ready <n>`, confirm `isDraft=false`, then wait for the checks that run only on ready PRs before merging. Don't push after this unless one of them fails. **Never mark a PR ready that changes a review-policy file** (`.claude/approvals.yml`, `.claude/classifiers/**`, or a path the repo's agent instructions name): leave it a draft, file an owner-action item naming the PR, and move on.
 4. **Merge** (per `authority`) and **confirm GitHub reports `MERGED`** before touching the worktree. Merges get refused when main moves under a PR (the PR goes `DIRTY`). Removing the worktree then strands the worker. Use a helper that:
    - aborts on a dirty or unpushed worktree, or a `DIRTY` mergeability;
    - merges;
@@ -189,11 +192,13 @@ Anything only the owner can do becomes an issue labelled `owner_action_label` wi
 15. Triage the whole backlog every cycle (issues from anyone, not just the loop's). Label every follow-up at birth, and rank by the rule, not by what's fresh in context.
 16. Stall-check workers every wakeup. Silence is not progress.
 17. Remove a worktree only after the PR is confirmed `MERGED`. Stop each worker once its work is merged or closed.
+18. Worker PRs open as drafts; only the orchestrator marks them ready, after its review and fixes, never for a review-policy PR. A draft left at cycle close is listed in the cycle log with why (#5499).
 
 ## Verification checklist
 
 - [ ] The log issue exists, is pinned, and has a `Cycle N — done` comment for every completed cycle.
 - [ ] No PR was merged without: a clean pushed worktree, green required CI on the final head, and the orchestrator's review notes.
+- [ ] Every worker PR opened as a draft and was marked ready by the orchestrator only after its review fixes were pushed; no review-policy PR was marked ready by the loop.
 - [ ] Every release claimed in the log is visible on its registry.
 - [ ] Every deliberate omission and review finding is merged, filed, or explicitly withdrawn with a reason.
 - [ ] A lessons-learned review ran at each interval, and its defects were filed or fixed.
