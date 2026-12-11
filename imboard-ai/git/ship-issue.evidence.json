@@ -1,10 +1,10 @@
 {
   "evidence_schema_version": "1.0.0",
   "dossier": "imboard-ai/git/ship-issue",
-  "version": "1.20.0",
+  "version": "1.21.0",
   "checksum": {
     "algorithm": "sha256",
-    "hash": "0b84e5a8a3909b8fc5b6fa56f1d8d4c24f0e0ac224bb0fae9f31334413da2615"
+    "hash": "5f38bf152c25bcd7cf25b53a838c98308f3d0ae458ca03552224155ede548d76"
   },
   "entries": [
     {
@@ -26,6 +26,17 @@
         {
           "provider": "claude-code",
           "session": "a850b5ab-ff5f-48ae-a940-d3d019746b6c"
+        }
+      ]
+    },
+    {
+      "anchor": "Step 3b.5: Ready Gate — draft → ready for review (#5499)",
+      "rationale": "Paid per-run PR reviewers skip drafts and re-run on every push/edit to a ready PR. Opening ready and then pushing the enable-CI commit, verdict body rewrite and CI fixes paid one run per event (~785/month est. vs ~300). PRs now open as drafts and are marked ready only after CI is green and fixes are pushed; review-policy PRs are left draft for the owner (imboard-ai/imboard-monorepo#5499).",
+      "created_at": "2026-12-11T06:42:16.611Z",
+      "evidence": [
+        {
+          "provider": "claude-code",
+          "session": "4f428431-6540-4ba2-a1c6-444acb2a647a"
         }
       ]
     }
