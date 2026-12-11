@@ -1,10 +1,10 @@
 {
   "evidence_schema_version": "1.0.0",
   "dossier": "imboard-ai/git/ship-issue",
-  "version": "1.21.4",
+  "version": "1.21.5",
   "checksum": {
     "algorithm": "sha256",
-    "hash": "d708cabcd58bd536b69577b14a22d8e832ca40d9e3211a5e4664c913591b5c91"
+    "hash": "c703e1b23ebb12f83a4cff4e613962be91592b17ba64112ae157b94683aad568"
   },
   "entries": [
     {
@@ -77,6 +77,17 @@
       "anchor": "Step 3b.5: Ready Gate — draft → ready for review (#5499)",
       "rationale": "1.21.4: check/head read errors hold at once (checks-unreadable, head-unreadable) instead of reading as pending; Step 4 gets the same 60-min cap; stale .start reset after 70 min; owner exemption needs an admin human who is not the run's identity; ready=marked posted right after gh pr ready; self-merge path posts the post-gate record; ci= on Step 8.",
       "created_at": "2026-12-11T07:10:47.060Z",
+      "evidence": [
+        {
+          "provider": "claude-code",
+          "session": "4f428431-6540-4ba2-a1c6-444acb2a647a"
+        }
+      ]
+    },
+    {
+      "anchor": "Step 3b.5: Ready Gate — draft → ready for review (#5499)",
+      "rationale": "1.21.5: owner exemption compares times — an admin non-run human's ready_for_review newer than the newest ready=marked milestone is honoured, so a PR the dossier marked ready on an earlier head, then held after a policy file appeared, is not re-drafted again once the owner marks it ready. Unreadable trail fails closed.",
+      "created_at": "2026-12-11T07:14:09.782Z",
       "evidence": [
         {
           "provider": "claude-code",
