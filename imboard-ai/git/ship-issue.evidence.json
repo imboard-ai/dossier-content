@@ -1,10 +1,10 @@
 {
   "evidence_schema_version": "1.0.0",
   "dossier": "imboard-ai/git/ship-issue",
-  "version": "1.21.1",
+  "version": "1.21.2",
   "checksum": {
     "algorithm": "sha256",
-    "hash": "737634bac857f101c434a3988d79f6da5a30e9a92e4362e00644b073b4f72f6a"
+    "hash": "632e909e6e3926bfb82bc2c0f807bbd9e9e3efa1ae9ae8811803a9d2ea000089"
   },
   "entries": [
     {
@@ -44,6 +44,17 @@
       "anchor": "Step 3b.5: Ready Gate — draft → ready for review (#5499)",
       "rationale": "1.21.1 review fixes: green needs >=1 passing check and a 60s post-push wait; ci=none with no PR workflows; policy hold runs every entry, fails closed, catches renames, covers merge-gate files; heartbeat milestones; detached and batch park milestones carry post-gate head/fix count/verdict so tails don't false-drift and batches show parked.",
       "created_at": "2026-12-11T06:46:06.296Z",
+      "evidence": [
+        {
+          "provider": "claude-code",
+          "session": "4f428431-6540-4ba2-a1c6-444acb2a647a"
+        }
+      ]
+    },
+    {
+      "anchor": "Step 3b.5: Ready Gate — draft → ready for review (#5499)",
+      "rationale": "1.21.2 re-review fixes: 45-min per-head cap and all-skipped hold end every wait; registration window folded into the poll; counters keyed by head (Step 4 too); entry state read from milestones, not isDraft; policy hold never undoes an owner-readied PR, otherwise adds hold, removes auto-merge, disables native auto-merge, then undoes ready; >=3000 files is a failed read.",
+      "created_at": "2026-12-11T06:56:58.253Z",
       "evidence": [
         {
           "provider": "claude-code",
