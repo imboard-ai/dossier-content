@@ -4,7 +4,7 @@ description: 'Keep an agent attached to a long-running task until a terminal sta
 metadata:
   dossier.dossier_schema_version: '1.0.0'
   dossier.title: 'Watch Task — Armed Watchdog on a Long-Running Task'
-  dossier.version: '1.3.0'
+  dossier.version: '1.3.1'
   dossier.protocol_version: '"1.0"'
   dossier.status: 'Draft'
   dossier.last_updated: '2026-12-11'
@@ -17,8 +17,8 @@ metadata:
   dossier.destructive_operations: '["May trigger caller-defined recovery actions when a watched task stalls (re-tasking or redispatching a background agent, dispatching a tail run)"]'
   dossier.inputs: '{"optional":[{"default":"check output changed since last poll","description":"How to tell the task is alive even though not terminal — e.g. a new runstate milestone, a new pushed commit, a growing log file. Default: the check output changing between polls.","name":"progress_signal","type":"string"},{"default":120,"description":"Seconds between checks. Match how fast the state actually changes — coarse for CI/merge watchers (120-180s), finer only for fast-moving state.","name":"poll_interval","type":"number"},{"default":30,"description":"Minutes without any progress signal before the task is declared stalled and on_stall runs.","name":"stall_timeout","type":"number"},{"default":90,"description":"Minutes of total watch time before the task is declared failed regardless of apparent liveness (hung-but-chatty guard). Escalate per the caller''s hand-off protocol.","name":"deadline","type":"number"},{"default":"probe, then report to caller","description":"Recovery action when stalled: probe first (read the agent''s output / logs / trail), then one caller-defined recovery (nudge, re-task, or redispatch stronger). Default: probe and report to the caller.","name":"on_stall","type":"string"},{"default":2,"description":"Recovery attempts before declaring the task failed and running the failure action.","name":"max_recoveries","type":"number"}],"required":[{"description":"What is being watched — one line, e.g. ''full-cycle run for issue #42'' or ''parked PR #431 until merged''.","example":"parked PR #431 until merged","name":"task","type":"string"},{"description":"A read-only, idempotent command whose output classifies the task as success / failure / still-running, plus the classification rules. E.g. `gh pr view 431 --json state,mergedAt,mergeable` with: mergedAt non-null => success; CONFLICTING or closed-unmerged => failure; else running.","example":"gh pr view 431 --json state,mergedAt,mergeable","name":"check","type":"string"}]}'
   dossier.authors: '[{"name":"Yuval Dimnik"}]'
-  dossier.checksum: '{"algorithm":"sha256","hash":"b898e6a19ce853d1bf161ec5b5c20f78a7038557751857d73f963086be2f61b8"}'
-  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"ZIszZVpw7DoP0kP8uv8xfLrSpO03SyzTNRlVLCCznB3f+4+EJGksUEpTAoLtYkOSxRXbe4dcEZ330JWv5tM3DA==","signed_at":"2026-12-11T12:03:47.451Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
+  dossier.checksum: '{"algorithm":"sha256","hash":"3ac6b7704df4d0104fdf474a93a03cafda0835df1510e70365730cbc07d0000d"}'
+  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"VEmni3OX9quFULAT33EqYBWvjvMMHWRqF6t2Rwcl/nB8GfRHxNsnznALTSdirSnDU/++9Sz0tLDdFpwMm4jeAA==","signed_at":"2026-12-11T13:25:40.413Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
 ---
 
 # Watch Task — Armed Watchdog on a Long-Running Task
@@ -59,16 +59,17 @@ Install once per host at `~/.local/state/claude-fleet/watch-agent.sh` (durable p
 ```bash
 #!/usr/bin/env bash
 # watch-agent.sh REPO ISSUE BRANCH WORKTREE [STALL_MIN=30] [POLL_S=120] [DEADLINE_MIN=0] [IDLE_MIN=10]
-# exit 0 MERGED | 3 CLOSED-unmerged | 2 STALL | 4 DEADLINE | 5 IDLE-after-gate. Read-only; safe to re-arm.
+# exit 0 MERGED | 3 CLOSED-unmerged | 2 STALL | 4 DEADLINE | 5 IDLE-after-gate | 6 BLIND (gh unusable). Read-only; safe to re-arm.
 # Progress = union of: branch head, last issue comment, worktree *.log mtime, PR state,
 #            and CPU time of live processes running inside the worktree (silent test phases).
 REPO=$1 ISSUE=$2 BRANCH=$3 WT=$4 STALL=${5:-30} POLL=${6:-120} DEADLINE=${7:-0} IDLE=${8:-10}
+# Fail loudly if GitHub calls do not work (e.g. logged-out gh on PATH): a blind watcher never sees MERGED.
+gh api "repos/$REPO" --jq .full_name >/dev/null 2>&1 || { echo "BLIND: gh cannot read $REPO (auth/PATH: $(command -v gh))"; exit 6; }
 start=$(date +%s); last_sig=""; last_change=$start
 while :; do
   head=$(git ls-remote "https://github.com/$REPO" "refs/heads/$BRANCH" 2>/dev/null | cut -c1-9)
   cmt=$(gh issue view "$ISSUE" -R "$REPO" --json comments --jq '.comments[-1].createdAt' 2>/dev/null)
-  newest=$(find "$WT" -maxdepth 1 -name '*.log' -printf '%T@ %p
-' 2>/dev/null | sort -n | tail -1)
+  newest=$(find "$WT" -maxdepth 1 -name '*.log' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1)
   logm=${newest%%.*}; logf=${newest#* }
   pr=$(gh pr list -R "$REPO" --head "$BRANCH" --state all --json number,state,headRefOid,labels \
        --jq '.[0]|"\(.number) \(.state) \(.headRefOid[0:9]) \([.labels[].name]|join(","))"' 2>/dev/null)
@@ -145,6 +146,7 @@ The watch ends in exactly one of three states, and always reports which: **succe
 | Silent test phase read as a stall | Full test gates (e.g. ci-parity) can print nothing for ~1h. Count CPU time of processes running in the worktree as progress (reference script does), and size `stall_timeout` above the longest silent phase. |
 | Long `stall_timeout` makes a finished-and-idle agent slow to catch | Separate the two: a short IDLE check (gate log ended with `exit=`, no live worktree processes, nothing changed for ~10 min) alongside the long STALL. |
 | Agent hands back mid-CI and nobody owns the merge | Duty 7: stop the agent, un-draft, arm a CI watch, fix, merge, tear down. |
+| Watcher's `gh` is unauthenticated (rotated creds, different PATH in the orchestrator's shell) | Every GitHub signal comes back empty, so the watcher never sees MERGED and false-STALLs. The reference script checks `gh` can read the repo at start and exits 6 BLIND. Launch watchers with the same PATH and credentials the agents use. |
 | Babysitting an owned wait | If a server-side watcher owns the merge, watch the terminal condition (mergedAt) at a coarse interval — do not re-implement its job by polling CI checks. |
 
 ## Validation
@@ -171,6 +173,7 @@ This dossier is improved after every watch failure. When a stall costs time: wri
 | 2026-12-10 | fc-5523: ci-parity passed 17:38Z, but the outcome notification was queued to the orchestrator, not the agent (which had ended its turn "waiting on ci-parity"); orchestrator compacted 18:25Z, summary said "still running", post-compaction turn ended with no watcher (Duty 4 broken). PR opened 07:27Z next day — ~14h lost | v1.2.0: Duty 1 widened to background-task notifications; Duties 5 (post-compaction re-check) and 6 (agents wait blocking); 2 pitfalls |
 | 2026-12-09/10 | Watcher false STALL twice during ci-parity's silent ~1h test phase (fc-5479, fc-5516); fc-5487 idled 11 min after its gate ended, caught only by a manual check because STALL had been raised to 60 | v1.3.0: CPU-time-of-worktree-processes progress signal; IDLE-after-gate exit (5) |
 | 2026-12-09/11 | fc-5516 and fc-5543 both handed back with PR open and CI running (turn budget); each agent's CI monitor died with it; fc-5543's PR was a draft so the security reviewer never ran. A sub-reviewer hand-back was also lost and recovered from its transcript | v1.3.0: Duty 7 (own the tail), Duty 8 (recover a lost hand-back), pitfall rows |
+| 2026-12-11 | GitHub auth on the box moved to an App wrapper on a new PATH; the orchestrator's shell predated it, so its 4 watchers called a logged-out `gh`, got empty PR/comment signals and never saw merges (fc-5543 false STALL 2h after its PR merged) | v1.3.1: startup `gh` check, exit 6 BLIND; pitfall row |
 
 ## Relationship to Other Dossiers
 
