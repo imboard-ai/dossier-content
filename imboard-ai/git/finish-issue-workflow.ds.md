@@ -4,7 +4,7 @@ description: 'Comprehensive pre-PR workflow that performs git preparation, secur
 metadata:
   dossier.dossier_schema_version: '1.0.0'
   dossier.title: 'Finish Issue Workflow'
-  dossier.version: '1.0.3'
+  dossier.version: '1.1.0'
   dossier.protocol_version: '"1.0"'
   dossier.status: 'Stable'
   dossier.objective: 'Comprehensive pre-PR workflow that performs git preparation, security scans, code cleanup, quality checks, testing, and creates a properly formatted pull request with context-aware review recommendations.'
@@ -15,8 +15,8 @@ metadata:
   dossier.risk_factors: '["modifies_files","executes_external_code","network_access"]'
   dossier.requires_approval: 'true'
   dossier.authors: '[{"name":"Dossier Community"}]'
-  dossier.checksum: '{"algorithm":"sha256","hash":"957583fa0f8ead89fb6f763443397b90bdcda5f8f3e6f95504fc870b2450aca8"}'
-  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","key_id":"imboard-ai","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"N6QjLJ8iK0S4qmvtXSM6YBUOMJ25L/87GV2OyaUTMJhsbA7QymL3OS4wPiOwYG+IlBRpA9kurYDWRORItPbjCg==","signed_at":"2026-10-07T11:58:38.298Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
+  dossier.checksum: '{"algorithm":"sha256","hash":"8e4779fda9ae61be9cd322e84e0f61cd7bd97517d5946122b5b7bffb9ecedc19"}'
+  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"RpLH7YgLnCZHOQsD2n7y7pHywF5lBfLF4vTcDKioBnAZLosQhCgjNJLQo/lGb89GnTMoSsqrM79aCCS0SXseBw==","signed_at":"2026-12-11T06:39:53.089Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
 ---
 
 # Finish Issue Workflow
@@ -338,8 +338,10 @@ Based on code analysis:
 
 ```bash
 git push -u origin $(git branch --show-current)
-gh pr create --title "<type>: <description> (closes #<issue>)" --body "<description>"
+gh pr create --draft --title "<type>: <description> (closes #<issue>)" --body "<description>"
 ```
+
+**Open it as a draft (imboard-ai/imboard-monorepo#5499).** Paid reviewers (an LLM security reviewer, Claude Approvals) skip drafts and re-run on every push or description edit to a ready PR. Mark it ready with `gh pr ready <number>` only once CI is green and every fix is pushed, and do not push after that unless a reviewer asks. Never mark a PR ready yourself when it changes a review-policy file (`.claude/approvals.yml`, `.claude/classifiers/**`, or a path the repo's agent instructions name): the owner does.
 
 **PR title prefixes**:
 - `feat:` for features
@@ -363,8 +365,9 @@ Review Recommendations:
 
 Next Steps:
 1. Review the PR description
-2. Request reviews from recommended team members
-3. Address any CI failures
+2. Address any CI failures (the PR is a draft — pushes are free)
+3. When CI is green and fixes are pushed: gh pr ready <number>
+4. Request reviews from recommended team members
 ```
 
 ---
