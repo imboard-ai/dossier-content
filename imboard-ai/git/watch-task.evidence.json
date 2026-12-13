@@ -1,0 +1,22 @@
+{
+  "evidence_schema_version": "1.0.0",
+  "dossier": "imboard-ai/git/watch-task",
+  "version": "1.4.0",
+  "checksum": {
+    "algorithm": "sha256",
+    "hash": "4ec34eb78ebdfaf68ac03a37b50e00c10be02ffbb77e4c9f0c226492ecb624a7"
+  },
+  "entries": [
+    {
+      "anchor": "The Iron Rule",
+      "rationale": "Two runs on 2026-12-13 (imboard-monorepo#5564, ai-dossier#1290) armed a Monitor/background CI wait and went idle; a subagent's completion notice is queued until its next turn (Monitor ended 13:28:57Z, delivered 13:52:48Z on the orchestrator's message), so green drafts sat 30-40 min (ai-dossier#1291). Rungs 1-2 never arm a wait for a dispatched subagent; Claude Code's Monitor is non-blocking. Adds the GREEN-DRAFT watcher exit.",
+      "created_at": "2026-12-13T14:41:37.689Z",
+      "evidence": [
+        {
+          "provider": "claude-code",
+          "session": "4f428431-6540-4ba2-a1c6-444acb2a647a"
+        }
+      ]
+    }
+  ]
+}
