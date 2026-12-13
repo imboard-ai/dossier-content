@@ -4,10 +4,10 @@ description: 'Commit changes, push, open a DRAFT PR, mark it ready only once CI 
 metadata:
   dossier.dossier_schema_version: '1.0.0'
   dossier.title: 'Ship Issue — Commit, PR, Merge, Deploy, Teardown'
-  dossier.version: '1.21.5'
+  dossier.version: '1.22.0'
   dossier.protocol_version: '"1.0"'
   dossier.status: 'Stable'
-  dossier.last_updated: '2026-12-11'
+  dossier.last_updated: '2026-12-13'
   dossier.objective: 'Commit changes, push, open a DRAFT PR, mark it ready only once CI is green (#5499), then either drive it to a confirmed merge and deploy (attached) or park it on auto-merge and stop (detached); in batch mode (batch_id set): ship the batch PR from the batch branch — per-member PR sections, Closes #N per member, rebase-merged so one commit per member issue lands on the base branch'
   dossier.category: '["development"]'
   dossier.tags: '["issue","workflow","git","github","ship","pr","merge"]'
@@ -17,8 +17,8 @@ metadata:
   dossier.destructive_operations: '["Pushes branch to remote","Creates the pull request as a draft and marks it ready for review once CI is green (gh pr ready)","Creates and merges pull request (squash for per-issue PRs; rebase for batch PRs — one commit per member issue lands on the base branch)","Deletes branch after merge","Rewrites the PR body''s Acceptance Criteria section when a stale verdict is refreshed (Step 3a.5)"]'
   dossier.inputs: '{"optional":[{"default":"main","description":"Target branch for the PR","name":"base_branch","type":"string"},{"default":"","description":"Path of the worktree to clean up after merge","name":"worktree_path","type":"string"},{"default":"","description":"Directory to return to after teardown","name":"original_dir","type":"string"},{"default":false,"description":"Whether the worktree was claimed from the pool (affects cleanup)","name":"pool_claimed","type":"boolean"},{"description":"Runstate run id minted by gate-issue; pass through unchanged. In batch mode this is the batch''s run id (minted against the anchor issue).","name":"run_id","type":"string"},{"default":"attached","description":"attached (default) = open the PR, wait for CI, merge, confirm the deploy, and tear down in this run. detached = open the PR, park it on auto-merge, post the awaiting-merge milestone, and STOP — a later run (gate resumes at ship-teardown) finishes it. Detached needs a merge mechanism (an auto-merge watcher workflow, or native auto-merge requested on the PR); without one Step 3c runs attached instead. Every mode merges only after the full review round.","name":"ship_mode","type":"string"},{"description":"Per-acceptance-criterion checklist from review-issue''s Agent 7 (Conformance) — criterion, verdict, file:line or reason. Used to populate the PR body''s Acceptance Criteria section. Per-issue mode only.","name":"ac_results","type":"string"},{"description":"Per-touched-UI-flow verdict list from review-issue''s Agent 8 (Visual Conformance) — flow, the AC it bears on, verdict, and either the evidence path plus the observed state that proved it or the reason it was not met / could not be driven. Arrives with live (pass|fail|unverifiable|n/a), live_flows and, when one was recorded, live_note. Populates the PR body''s Visual verification section; omitted entirely when live=n/a. Per-issue mode only.","name":"live_results","type":"string"},{"description":"Batch id slug (e.g. b-2026-08-29-01). When set, run BATCH MODE: ship the batch PR from the batch branch against the batch ANCHOR issue (issue_number is the anchor number) — per-member PR sections, Closes #N per member, rebase-merge. Unset = ordinary per-issue ship.","name":"batch_id","type":"string"},{"description":"Batch mode only: comma-separated member issue numbers (e.g. 101,102,104). Drives the PR body''s per-member sections and the Closes #N list. Default: derived from the batch branch''s per-issue commits.","name":"members","type":"string"},{"description":"Batch mode only: per-member per-AC conformance verdicts from slot-cycles, passed through by review-issue''s aggregate mode (Agent 7''s format: ''ACn <criterion> — met <file:line> | not-met <why> | unverifiable <what test would prove it>''). Populates the PR body''s per-member Acceptance Criteria checkboxes. Fallback when absent: the per-member verdict comment a prior aggregate review posted on the anchor.","name":"member_verdicts","type":"string"}],"required":[{"description":"GitHub issue number","name":"issue_number","type":"number"}]}'
   dossier.authors: '[{"name":"Yuval Dimnik"}]'
-  dossier.checksum: '{"algorithm":"sha256","hash":"c703e1b23ebb12f83a4cff4e613962be91592b17ba64112ae157b94683aad568"}'
-  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"vvptZiLI2vwIopHLDSMn+NRWJJkpa8j6C+cgmvMmMxzm5S4yNHnjs2hGD1iv08VxEPzwIXQJiXkXwvKZShqNAg==","signed_at":"2026-12-11T07:14:08.010Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
+  dossier.checksum: '{"algorithm":"sha256","hash":"ef192e135d4fd3620740cfefd2abaf90c26cd48e0d75e015768838c7b57a72ad"}'
+  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","key_id":"imboard-ai","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"VRLia62Bdiq/a4sUChUGD1+/X4M1PIPpZlxWboHtQBIDoZ7KErW11DPEiybUsaMIDXyKtBheNwqMdxUz0RpaAQ==","signed_at":"2026-12-13T15:19:58.120Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
 ---
 
 # Ship Issue — Commit, PR, Merge, Teardown
@@ -204,7 +204,7 @@ Do NOT wait for the merge, tear down, or report (the CI wait already ran in Batc
 
 ### Batch Step 4: Wait for CI — VERBATIM
 
-Same stable-confirmation gate, same bounded poll batches, same same-turn discipline. One CI run now carries N issues — the phantom-green defense matters more, not less.
+Same stable-confirmation gate, same bounded poll batches, same same-turn discipline (**In-run waits**, above Step 3b.5: foreground only, never idle). One CI run now carries N issues — the phantom-green defense matters more, not less.
 
 ### Batch Step 5: Handle CI Failures — VERBATIM (max 2 attempts)
 
@@ -214,7 +214,7 @@ Same identify → fix → push → re-wait loop against the AGGREGATE. Failing-t
 
 Re-run Batch Step 3a.5's verdict-freshness gate here if Batch Step 5 moved the head, before either merge authorization below, and carry its result to Batch Step 8's milestone.
 
-- **Repo with a watcher**: hand the merge to the watcher — apply and confirm the `auto-merge` label (Batch Step 3c), then poll `gh pr view <pr-number> --json mergedAt` as an armed watch (~3–5 min intervals, up to ~25 min). The watcher rebase-merges because the PR carries `batch-epic`. Do NOT self-merge while a watcher owns merges, and do NOT remove `batch-epic` — that would flip the watcher to squash. Past ~25 min unmerged: inspect the watcher (`gh run list --workflow auto-merge-watcher.yml --limit 3`) — watcher run FAILED → post `phase=batch-ship status=blocked reason=watcher-failed` with the run URL and stop (never self-merge over a watcher that owns merges — it may still fire); runs green but no merge → re-verify both labels are present, poll ONE more window, then post `blocked reason=watcher-merge-timeout` and hand off.
+- **Repo with a watcher**: hand the merge to the watcher — apply and confirm the `auto-merge` label (Batch Step 3c), then poll `gh pr view <pr-number> --json mergedAt` as a foreground armed watch (**In-run waits** rule 6, above Step 3b.5; up to ~25 min). The watcher rebase-merges because the PR carries `batch-epic`. Do NOT self-merge while a watcher owns merges, and do NOT remove `batch-epic` — that would flip the watcher to squash. Past ~25 min unmerged: inspect the watcher (`gh run list --workflow auto-merge-watcher.yml --limit 3`) — watcher run FAILED → post `phase=batch-ship status=blocked reason=watcher-failed` with the run URL and stop (never self-merge over a watcher that owns merges — it may still fire); runs green but no merge → re-verify both labels are present, poll ONE more window, then post `blocked reason=watcher-merge-timeout` and hand off.
 - **Attached, no watcher**: after Batch Step 3b.5 marked the PR ready and the Step 4 gate passes,
   ```bash
   gh pr merge <pr-number> --rebase
@@ -568,6 +568,50 @@ The CLI stamps `at=` itself; never hand-write the comment. `ci_parity=`/`gate_tr
 
 In `ship_mode=detached` the run's LAST milestone is Step 3c item 3b's record, posted after Step 3b.5 — that, not this one, is what a later gate reads to resume at `ship-teardown`.
 
+### In-run waits: foreground only, never idle (ai-dossier#1291)
+
+Every wait in this dossier runs in the **foreground of the current turn** and is re-entered until it reaches a result that ends its step. That covers:
+- Step 3b.5 item 2 (CI on the draft) and Step 4 (CI on the attached path);
+- the merge confirmation once a watcher or native auto-merge owns the merge (full-cycle-issue Phase 5 item 6, Batch Step 6);
+- the deploy watch (Step 6c item 3);
+- the Batch counterparts of all of these.
+
+Each rule below was broken in a real run. The generic form of these rules is watch-task's Iron Rule and its ladder rung 3.
+
+1. **Never hand a wait to the background.** That means no `Monitor`, no `run_in_background: true`, and no "I'll be notified when CI finishes". When this run is a dispatched agent (a fleet or orchestrator subagent), a background task's or monitor's completion notice **does not wake it**: the harness queues the notice until something else starts the agent's next turn. On ai-dossier#1290 that left a green draft idle for 24 minutes, until the orchestrator happened to message the agent (#1291).
+2. **Keep every call under the harness's foreground cap.** A foreground Bash call that outlives its tool `timeout` (600000 ms at most) is not killed. It is **moved to the background**, which is rule 1's trap without you choosing it. Bound every wait command yourself, below the tool timeout: the poll batches take about 2.5 minutes under a `200000` tool timeout, and the long-waits below use `timeout 540` under a `600000` tool timeout. **Set that tool timeout explicitly.** The default is far shorter, and a `timeout 540` call under it is backgrounded too.
+3. **No leading `sleep`.** The harness blocks a command that starts with a long `sleep` followed by other work ("Blocked: sleep 240 followed by: …"), and the block message points to Monitor. Put pauses inside a loop, as the batches do (`[ "$i" -lt 6 ] && sleep 25`).
+4. **Re-enter; don't yield.** When a wait returns `pending`, your next tool call is the same wait again. Write no text-only reply, summary or "waiting for CI" message in between. End the turn only on a result that ends the step:
+   - green, merged or deployed: go to the next step
+   - failing: go to Step 5
+   - timeout, closed, unreadable or held: post the `blocked` milestone and hand off
+5. **Long-wait between confirmations (optional; saves turns).** When a batch returns `pending` with checks still running, you may first wait out most of CI with one bounded foreground call, then re-run the batch to confirm:
+
+   ```bash
+   timeout 540 gh pr checks <pr-number> --watch --interval 30 >/dev/null 2>&1; echo "watch-exit=$?"   # Bash tool timeout: 600000
+   ```
+
+   Every exit code (0 all passed, 1 a failure, 8 still pending, 124 the 9-minute bound) only means "run the batch now". `--watch` is a wait, never the gate: it can report a phantom success and it ignores `mergeable`. Only a batch's `RESULT=` decides. When no checks are reported yet, `--watch` returns at once, and the batch handles that window.
+6. **Merge and deploy waits use the same shape.** Each is a bounded foreground call, re-run on `pending`. Set the Bash tool timeout to `600000` for both.
+
+   ```bash
+   # Merge confirmation (a watcher or native auto-merge owns the merge). About 7.5 minutes per call; re-run on pending, up to the
+   # caller's window (~25 min). RESULT=merged | closed (closed unmerged: hand off) | unreadable (3 failed reads in a row: hand off) | pending
+   timeout 540 bash -c 'bad=0; for i in $(seq 1 15); do
+     s=$(gh pr view <pr-number> --json state,mergedAt --template "{{.state}} {{.mergedAt}}" 2>&1) || { bad=$((bad+1)); echo "read failed: $s"; [ "$bad" -ge 3 ] && { echo RESULT=unreadable; exit 0; }; sleep 30; continue; }
+     bad=0; case "$s" in MERGED*) echo "RESULT=merged ${s#* }"; exit 0;; CLOSED*) echo RESULT=closed; exit 0;; esac
+     [ "$i" -lt 15 ] && sleep 30; done; echo RESULT=pending'; echo "exit=$?"   # exit=124 with no RESULT= line also means pending
+   # Deploy run (Step 6c item 3). <run-id> = the run you dispatched or found:
+   #   gh run list --workflow <deploy-workflow> --limit 1 --json databaseId,headSha,status
+   timeout 540 gh run watch <run-id> --exit-status --interval 30 >/dev/null; echo "deploy-watch-exit=$?"
+   # 0 = the run succeeded: still run Step 6c item 2's merge-base check. 124 = still running: re-run.
+   # Any other code: read `gh run view <run-id> --json status,conclusion` before calling it a failed deploy,
+   # because a gh error (bad id, auth, rate limit) also exits non-zero.
+   ```
+7. **Name the repository on every wait call.** A dispatched agent's working directory resets between Bash calls. A bare `gh pr checks <pr-number>` then resolves against whatever repo the shell starts in, and silently watches that repo's PR with the same number. That happened in this dossier's own first run (#1291). Run each wait as `cd <worktree_path> && …`, or export `GH_REPO=<owner>/<repo>` in the same call.
+
+**Self-check before ending ANY turn inside Steps 3b.5 to 6c (and Batch Steps 3b.5 to 6c):** is the PR still open, with this run responsible for the next action (a draft waiting to be marked ready, or an attached PR waiting for its merge or deploy)? If so, you are not done: run the wait again. An idle turn while the PR is open and green is the failure this section exists to prevent. Fleet supervision flags it as a stall (fleet-cycle Phase 4 rule 4c).
+
 ### Step 3b.5: Ready Gate — draft → ready for review (#5499)
 
 Runs on EVERY path after Step 3b and before Step 3c: detached, attached with a watcher, and attached self-merge. **Any entry into Steps 3c–6 runs this gate first**, a resumed `ship-wait` run included. Within this dossier only item 6 marks a PR ready; item 5 may send a policy-file PR back to draft, and it never touches a PR the owner marked ready.
@@ -576,7 +620,7 @@ Runs on EVERY path after Step 3b and before Step 3c: detached, attached with a w
    - That milestone records `ready=marked` or `ready=already` AND its `head=` is a prefix of the current `headRefOid` → this run (or an earlier one) already passed the gate on this exact head. Skip items 2–4 and 6, record `ready=already`.
    - Anything else — still a draft; non-draft with no such record (a human marked it ready early, or the head moved since the record); `ready=unsupported` from Step 3 → run items 2–4. Skip item 6 only when the PR is already non-draft (record `ready=already`, or `unsupported`).
    - **Item 5 runs on every entry**, whatever the branch above.
-2. **Wait for CI on the draft — same-turn, foreground, bounded.** Step 4's discipline with changes for drafts. A draft's `mergeStateStatus` is `DRAFT`, never `CLEAN`, and its `mergeable=MERGEABLE` says nothing about checks, so the gate reads every check itself and requires **at least one `pass`**. If Step 3a accepted zero `pull_request` workflows (the repo provably has none), skip this item, record `ci=none`, and go to item 4. Otherwise, once on entry to this item (and so after every push too, since item 3 returns here), clear any counters a crashed run left behind — `find /tmp -maxdepth 1 \( -name 'ship-ready-<pr-number>-*.stable' -o -name 'ship-ready-<pr-number>-*.skips' \) -delete; find /tmp -maxdepth 1 -name 'ship-ready-<pr-number>-*.start' -mmin +70 -delete` (a `.start` younger than the cap plus 10 minutes is kept, so the cap keeps counting across a quick restart; an older one belongs to a run that already hit the cap or died long ago, and a resume days later must get a fresh clock instead of timing out on its first read) — then set the Bash `timeout` to `200000` and re-run this batch back-to-back until it prints a `RESULT=` other than `pending`. Never background it, and never end the turn while it is `pending`:
+2. **Wait for CI on the draft — same-turn, foreground, bounded.** Step 4's discipline with changes for drafts. A draft's `mergeStateStatus` is `DRAFT`, never `CLEAN`, and its `mergeable=MERGEABLE` says nothing about checks, so the gate reads every check itself and requires **at least one `pass`**. If Step 3a accepted zero `pull_request` workflows (the repo provably has none), skip this item, record `ci=none`, and go to item 4. Otherwise, once on entry to this item (and so after every push too, since item 3 returns here), clear any counters a crashed run left behind — `find /tmp -maxdepth 1 \( -name 'ship-ready-<pr-number>-*.stable' -o -name 'ship-ready-<pr-number>-*.skips' \) -delete; find /tmp -maxdepth 1 -name 'ship-ready-<pr-number>-*.start' -mmin +70 -delete` (a `.start` younger than the cap plus 10 minutes is kept, so the cap keeps counting across a quick restart; an older one belongs to a run that already hit the cap or died long ago, and a resume days later must get a fresh clock instead of timing out on its first read) — then set the Bash `timeout` to `200000` and re-run this batch back-to-back until it prints a `RESULT=` other than `pending`. Never background it, and never end the turn while it is `pending`. **In-run waits** above is binding here: between batches you may use its `gh pr checks --watch` long-wait, never a Monitor or a background task:
 
    ```bash
    PR=<pr-number>
@@ -732,7 +776,7 @@ Steps 4 through 8 below are the **attached** path (and the tail run's path on re
 your turn while checks are still pending. CI here takes ~18–20 minutes; you wait by re-running
 a short foreground poll **batch** yourself, back-to-back, until it reports green or failing.
 A backgrounded or deferred wait is the #1 cause of a PR that goes green but **never merges**
-because the turn ended before Step 6 — do not do it: the Bash tool caps a call at a few minutes and blocks open-ended foreground `sleep`, so "keep waiting" must be an explicit **same-turn re-run** of a short bounded batch.
+because the turn ended before Step 6 — do not do it. A dispatched agent's background notice does not wake it, a call past the tool timeout is moved to the background, and a leading `sleep` is blocked (**In-run waits**, above Step 3b.5). So "keep waiting" must be an explicit **same-turn re-run** of a short bounded batch, optionally with that section's `gh pr checks --watch` long-wait between batches.
 
 **Do NOT merge until checks are CONFIRMED green, and guard against false positives.** The
 check-runs API (and `gh pr checks --watch`) intermittently report a phantom `success` for a
@@ -781,7 +825,7 @@ Set the Bash tool `timeout` to `200000` (200s) so the batch isn't cut off mid-po
 - `RESULT=green` ⇒ two consecutive confirmed-clean reads. Go to **Step 6 now, in this same turn**.
 - `RESULT=failing` ⇒ **Step 5**.
 - `RESULT=timeout` (60 minutes on one head with no progress), `RESULT=checks-unreadable` or `RESULT=head-unreadable` ⇒ do NOT merge and do NOT keep polling: post `--status blocked --kv reason=<ci-wait-timeout|checks-unreadable|head-unreadable> --kv pr=<pr-number>`, comment once on the PR with the last poll line, and apply Step 5 item 5's hand-off. The wait is bounded on every outcome.
-- `RESULT=pending` ⇒ **immediately run the batch again. Do NOT yield, do NOT background, do
+- `RESULT=pending` ⇒ **immediately run the batch again (or the In-run waits long-wait, then the batch). Do NOT yield, do NOT background, do
   NOT end your turn.** Keep re-running back-to-back until it returns green or failing (~8–10
   batches covers a ~20-min CI; do NOT stop polling at the 12-min mark). Each re-run resumes
   the counter from the file.
@@ -915,7 +959,7 @@ Never emit an idle notification, end your turn, or proceed to Teardown (Step 7) 
    git merge-base --is-ancestor <MERGE_COMMIT> <deployed_sha> && echo SHIPPED || echo NOT-SHIPPED
    ```
 
-3. **If nothing ships it within ~5 minutes, dispatch the deploy yourself**, then confirm it succeeded:
+3. **If nothing ships it within ~5 minutes, dispatch the deploy yourself**, then confirm it succeeded, waiting for the run in the foreground (**In-run waits** rule 6, above Step 3b.5):
 
    ```bash
    gh workflow run <deploy-workflow> [-f environment=production]   # inputs vary — read the workflow
@@ -1078,7 +1122,7 @@ Let the CLI stamp `at=` and compute `next=report` — do not pass either; never 
 - [ ] Detached only: a merge mechanism was found BEFORE parking (confirmed watcher workflow, or native auto-merge allowed and requested after review + Step 3a.5) — with neither, the run switched to attached and said so; after parking, `autoMergeRequest` non-null or a confirmed watcher was asserted (a label is never proof), else the run fell back to attached (wait for required checks, self-merge with an allowed method) rather than idling in a merge watch — `reason=no-merge-mechanism` only when no allowed merge method exists. The chosen `ship_mode`, `merge_mechanism` and `ship_evidence` are on the ship runstate (Step 3c item 3b (ship-mode record), Step 8)
 - [ ] No merge — in any ship mode, including native auto-merge requests — was authorized before the full review round completed
 - [ ] CI passed (or failures fixed within 2 attempts), confirmed green on two consecutive stable polls — not a single transient success
-- [ ] CI wait done in-turn (foreground batch re-runs) — never backgrounded or deferred
+- [ ] Every in-run wait (ready-gate CI, Step 4 CI, merge confirmation, deploy) ran in the foreground as bounded calls under the tool timeout, re-entered on `pending`. None used a Monitor, a background task, or a turn that ended while the PR was open and this run owned the next action (**In-run waits**, #1291)
 - [ ] PR merged (squash)
 - [ ] Merge confirmed: `gh pr view` shows `mergedAt` non-null and `state` `MERGED` (Step 6b)
 - [ ] Deploy confirmed: a successful deploy run CONTAINS `MERGE_COMMIT`, or `DEPLOYED=N/A` with a reason (Step 6c) — merged is not shipped
@@ -1095,7 +1139,7 @@ Let the CLI stamp `at=` and compute `next=report` — do not pass either; never 
 |---|---|
 | CI fails after fixes | See Step 5 item 5 — after 2 attempts, stop and hand off on the issue (`decision-pending` label + comment). Do not open a new issue. May be an infrastructure issue rather than a code issue — say so in the comment. |
 | Phantom success / flaky check status | Never merge on one read — require two consecutive `CLEAN` + zero-pending reads (Step 4). |
-| Merge stall / "I'll be notified when CI is done" | Backgrounding the CI wait is this phase's most common failure — the PR goes green but never merges. Never do that; Step 4 is a foreground, same-turn loop. |
+| Merge stall / "I'll be notified when CI is done" / PR sits as a green draft until someone messages the agent | Backgrounding the CI wait is this phase's most common failure. The PR goes green but is never marked ready or merged, because a dispatched agent's Monitor or background notice is queued, not delivered, until something else wakes it (#1291). Never do that. Steps 3b.5 and 4 are foreground, same-turn loops (**In-run waits**). |
 | `reason=merge-unavailable` | Step 6's REST merge (`gh api -X PUT .../pulls/<n>/merge`) returned a 5xx on every attempt — up to 5 retries with backoff over ~3 minutes — and `gh pr view <pr-number> --json mergedAt` stayed null after each poll. Not a code-review blocker: the PR is green and the verdict is fresh, GitHub's merge endpoint itself is unavailable. Stop and hand off (`decision-pending` label + comment naming the attempt count and the last error body); do NOT fall back to `gh pr merge`, and do NOT spend a Step 5 CI-fix attempt on it — the PR's own checks are unaffected. |
 | `reason=verdict-stale-not-met` (also `verdict-refresh-failed`, `verdict-head-unreadable`, `verdict-head-drifted`) | Step 3a.5 refused to authorize a merge: the reviewed diff changed after review — the PR head's tree or patch-id no longer matches the one the verdict covered, or the comparison was `inconclusive` (or, on `verdict_check=sha-fallback`, its sha does not) — and the Agent 7 re-run found an AC no longer met (or could not answer, or the heads could not be read, or a parked PR's head drifted before the watcher merged). A deliberate stop BEFORE a merge, not a merge failure — expect a PR that is open, green and unmerged, `decision-pending` on the issue, and on the attached path a live worktree and no `ship done` milestone. The evidence is the hand-off comment's per-AC findings plus the blocked milestone's `verdict_head=`/`verdict_refreshed=`/`verdict_check=` (`verdict_check` names which comparison decided it — `sha-fallback` means the reviewed head was unfetchable, so an unchanged diff could not be proven and any new sha reads as stale); fix the AC (or amend it) and re-run the cycle, which re-enters ship from that milestone's `pr=`. Never apply `auto-merge` by hand to get past it. |
 | `git patch-id --verbatim` prints usage / `verdict_check=inconclusive` on every ship | git < 2.39 does not know `--verbatim` (exit 129, EMPTY id — ai-dossier#851). Step 3a.5 probes support and never compares empty ids, so this is safe, just slower: an unrebased head still gets an exact answer from `verdict_check=tree`; a rebased head on old git lands `inconclusive` and re-runs Agent 7. Upgrade git to ≥ 2.39 to get `patch-id` back on rebased heads; never substitute `--stable` (whitespace-blind) or compare ids by hand. |
