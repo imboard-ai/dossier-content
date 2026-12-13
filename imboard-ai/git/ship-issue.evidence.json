@@ -1,10 +1,10 @@
 {
   "evidence_schema_version": "1.0.0",
   "dossier": "imboard-ai/git/ship-issue",
-  "version": "1.22.0",
+  "version": "1.23.0",
   "checksum": {
     "algorithm": "sha256",
-    "hash": "ef192e135d4fd3620740cfefd2abaf90c26cd48e0d75e015768838c7b57a72ad"
+    "hash": "e97ebe480ce4b5003b7a04c5c25c03f440ebe972ccea91ffa9c5924351fd00b5"
   },
   "entries": [
     {
@@ -110,6 +110,17 @@
       "anchor": "7. Name the repository on every wait call.",
       "rationale": "This run's own first ship wait (ai-dossier#1291, PR #1292) ran gh pr checks 1292 after the subagent's cwd reset to another repo and watched imboard-monorepo#1292 instead, reporting a false green.",
       "created_at": "2026-12-13T15:19:56.978Z",
+      "evidence": [
+        {
+          "provider": "claude-code",
+          "session": "4f428431-6540-4ba2-a1c6-444acb2a647a"
+        }
+      ]
+    },
+    {
+      "anchor": "Observe-only checks: findings, not CI (imboard-ai/imboard-monorepo#5544)",
+      "rationale": "A non-required advisory status (security-review in observe mode) failing made ship's CI waits read red and mergeStateStatus UNSTABLE; agents pushed fixes to ready PRs, re-running the paid reviewer. The list is read from the base branch's watcher definition so there is one source and a PR cannot exempt its own check; only StatusContexts with no same-named check run are excluded, matching the auto-merge watcher (#5493).",
+      "created_at": "2026-12-13T15:41:20.817Z",
       "evidence": [
         {
           "provider": "claude-code",
