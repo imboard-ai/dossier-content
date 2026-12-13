@@ -1,10 +1,10 @@
 {
   "evidence_schema_version": "1.0.0",
   "dossier": "imboard-ai/git/fleet-cycle",
-  "version": "1.13.2",
+  "version": "1.14.0",
   "checksum": {
     "algorithm": "sha256",
-    "hash": "5002ee8924216269104542ba41dd6124c277197222ddb7438dcf89032553a021"
+    "hash": "0eaffb7b67fd3d14a9e9265e1edf46c466739af3e8a9379eb7253e29a0c20191"
   },
   "entries": [
     {
@@ -15,6 +15,17 @@
         {
           "provider": "claude-code",
           "session": "56500a28-f80c-423a-a26d-73183c9718e0"
+        }
+      ]
+    },
+    {
+      "anchor": "Phase 4: Dispatch and Supervise",
+      "rationale": "Two runs on 2026-12-13 (imboard-monorepo#5564, ai-dossier#1290) armed a Monitor/background CI wait in the ready gate and went idle; a subagent's completion notice is queued until its next turn (measured: Monitor ended 13:28:57Z, delivered 13:52:48Z on the orchestrator's message), so the PRs sat as green drafts 30-40 min (ai-dossier#1291). Rule 4c makes draft/attached PR green and quiet >10 min a stall that the orchestrator nudges, instead of waiting for the 30-min stall rule.",
+      "created_at": "2026-12-13T14:41:28.253Z",
+      "evidence": [
+        {
+          "provider": "claude-code",
+          "session": "79471909-21cd-4ef9-8924-7a99e3cf0f6f"
         }
       ]
     }
