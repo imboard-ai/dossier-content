@@ -1,10 +1,10 @@
 {
   "evidence_schema_version": "1.0.0",
   "dossier": "imboard-ai/git/full-cycle-issue",
-  "version": "3.21.1",
+  "version": "3.22.0",
   "checksum": {
     "algorithm": "sha256",
-    "hash": "a1f859725e3757c260b89debf821a022a5fd7853a0238a08c5f370f23217ecbe"
+    "hash": "bf0f681812d6026b7aab1b2969eb7ce8d4a8d7faf4d70ebdaf34e739e1dc6af2"
   },
   "entries": [
     {
@@ -37,6 +37,17 @@
         {
           "provider": "claude-code",
           "session": "a850b5ab-ff5f-48ae-a940-d3d019746b6c"
+        }
+      ]
+    },
+    {
+      "anchor": "Phase 5: Ship",
+      "rationale": "Two runs on 2026-12-13 (imboard-monorepo#5564, ai-dossier#1290) armed a Monitor/background CI wait in the ready gate and went idle; a subagent's completion notice is queued until its next turn (measured: Monitor ended 13:28:57Z, delivered 13:52:48Z on the orchestrator's message), so the PRs sat as green drafts 30-40 min (ai-dossier#1291). Item 6 no longer accepts a harness monitor as the armed watch for a dispatched run.",
+      "created_at": "2026-12-13T14:41:27.031Z",
+      "evidence": [
+        {
+          "provider": "claude-code",
+          "session": "4f428431-6540-4ba2-a1c6-444acb2a647a"
         }
       ]
     }
