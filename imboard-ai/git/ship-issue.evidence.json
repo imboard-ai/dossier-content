@@ -1,10 +1,10 @@
 {
   "evidence_schema_version": "1.0.0",
   "dossier": "imboard-ai/git/ship-issue",
-  "version": "1.21.5",
+  "version": "1.22.0",
   "checksum": {
     "algorithm": "sha256",
-    "hash": "c703e1b23ebb12f83a4cff4e613962be91592b17ba64112ae157b94683aad568"
+    "hash": "ef192e135d4fd3620740cfefd2abaf90c26cd48e0d75e015768838c7b57a72ad"
   },
   "entries": [
     {
@@ -88,6 +88,28 @@
       "anchor": "Step 3b.5: Ready Gate — draft → ready for review (#5499)",
       "rationale": "1.21.5: owner exemption compares times — an admin non-run human's ready_for_review newer than the newest ready=marked milestone is honoured, so a PR the dossier marked ready on an earlier head, then held after a policy file appeared, is not re-drafted again once the owner marks it ready. Unreadable trail fails closed.",
       "created_at": "2026-12-11T07:14:09.782Z",
+      "evidence": [
+        {
+          "provider": "claude-code",
+          "session": "4f428431-6540-4ba2-a1c6-444acb2a647a"
+        }
+      ]
+    },
+    {
+      "anchor": "In-run waits: foreground only, never idle (ai-dossier#1291)",
+      "rationale": "Two runs on 2026-12-13 (imboard-monorepo#5564, ai-dossier#1290) armed a Monitor/background CI wait in the ready gate and went idle; a subagent's completion notice is queued until its next turn (measured: Monitor ended 13:28:57Z, delivered 13:52:48Z on the orchestrator's message), so the PRs sat as green drafts 30-40 min (ai-dossier#1291). Also records the harness limits that pushed the agent there: 600 s foreground calls are auto-backgrounded and a leading sleep is blocked.",
+      "created_at": "2026-12-13T14:41:26.394Z",
+      "evidence": [
+        {
+          "provider": "claude-code",
+          "session": "4f428431-6540-4ba2-a1c6-444acb2a647a"
+        }
+      ]
+    },
+    {
+      "anchor": "7. Name the repository on every wait call.",
+      "rationale": "This run's own first ship wait (ai-dossier#1291, PR #1292) ran gh pr checks 1292 after the subagent's cwd reset to another repo and watched imboard-monorepo#1292 instead, reporting a false green.",
+      "created_at": "2026-12-13T15:19:56.978Z",
       "evidence": [
         {
           "provider": "claude-code",
