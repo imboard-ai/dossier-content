@@ -4,7 +4,7 @@ description: 'Commit changes, push, open a DRAFT PR, mark it ready only once CI 
 metadata:
   dossier.dossier_schema_version: '1.0.0'
   dossier.title: 'Ship Issue — Commit, PR, Merge, Deploy, Teardown'
-  dossier.version: '1.22.0'
+  dossier.version: '1.23.0'
   dossier.protocol_version: '"1.0"'
   dossier.status: 'Stable'
   dossier.last_updated: '2026-12-13'
@@ -17,8 +17,8 @@ metadata:
   dossier.destructive_operations: '["Pushes branch to remote","Creates the pull request as a draft and marks it ready for review once CI is green (gh pr ready)","Creates and merges pull request (squash for per-issue PRs; rebase for batch PRs — one commit per member issue lands on the base branch)","Deletes branch after merge","Rewrites the PR body''s Acceptance Criteria section when a stale verdict is refreshed (Step 3a.5)"]'
   dossier.inputs: '{"optional":[{"default":"main","description":"Target branch for the PR","name":"base_branch","type":"string"},{"default":"","description":"Path of the worktree to clean up after merge","name":"worktree_path","type":"string"},{"default":"","description":"Directory to return to after teardown","name":"original_dir","type":"string"},{"default":false,"description":"Whether the worktree was claimed from the pool (affects cleanup)","name":"pool_claimed","type":"boolean"},{"description":"Runstate run id minted by gate-issue; pass through unchanged. In batch mode this is the batch''s run id (minted against the anchor issue).","name":"run_id","type":"string"},{"default":"attached","description":"attached (default) = open the PR, wait for CI, merge, confirm the deploy, and tear down in this run. detached = open the PR, park it on auto-merge, post the awaiting-merge milestone, and STOP — a later run (gate resumes at ship-teardown) finishes it. Detached needs a merge mechanism (an auto-merge watcher workflow, or native auto-merge requested on the PR); without one Step 3c runs attached instead. Every mode merges only after the full review round.","name":"ship_mode","type":"string"},{"description":"Per-acceptance-criterion checklist from review-issue''s Agent 7 (Conformance) — criterion, verdict, file:line or reason. Used to populate the PR body''s Acceptance Criteria section. Per-issue mode only.","name":"ac_results","type":"string"},{"description":"Per-touched-UI-flow verdict list from review-issue''s Agent 8 (Visual Conformance) — flow, the AC it bears on, verdict, and either the evidence path plus the observed state that proved it or the reason it was not met / could not be driven. Arrives with live (pass|fail|unverifiable|n/a), live_flows and, when one was recorded, live_note. Populates the PR body''s Visual verification section; omitted entirely when live=n/a. Per-issue mode only.","name":"live_results","type":"string"},{"description":"Batch id slug (e.g. b-2026-08-29-01). When set, run BATCH MODE: ship the batch PR from the batch branch against the batch ANCHOR issue (issue_number is the anchor number) — per-member PR sections, Closes #N per member, rebase-merge. Unset = ordinary per-issue ship.","name":"batch_id","type":"string"},{"description":"Batch mode only: comma-separated member issue numbers (e.g. 101,102,104). Drives the PR body''s per-member sections and the Closes #N list. Default: derived from the batch branch''s per-issue commits.","name":"members","type":"string"},{"description":"Batch mode only: per-member per-AC conformance verdicts from slot-cycles, passed through by review-issue''s aggregate mode (Agent 7''s format: ''ACn <criterion> — met <file:line> | not-met <why> | unverifiable <what test would prove it>''). Populates the PR body''s per-member Acceptance Criteria checkboxes. Fallback when absent: the per-member verdict comment a prior aggregate review posted on the anchor.","name":"member_verdicts","type":"string"}],"required":[{"description":"GitHub issue number","name":"issue_number","type":"number"}]}'
   dossier.authors: '[{"name":"Yuval Dimnik"}]'
-  dossier.checksum: '{"algorithm":"sha256","hash":"ef192e135d4fd3620740cfefd2abaf90c26cd48e0d75e015768838c7b57a72ad"}'
-  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","key_id":"imboard-ai","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"VRLia62Bdiq/a4sUChUGD1+/X4M1PIPpZlxWboHtQBIDoZ7KErW11DPEiybUsaMIDXyKtBheNwqMdxUz0RpaAQ==","signed_at":"2026-12-13T15:19:58.120Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
+  dossier.checksum: '{"algorithm":"sha256","hash":"e97ebe480ce4b5003b7a04c5c25c03f440ebe972ccea91ffa9c5924351fd00b5"}'
+  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","key_id":"imboard-ai","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"u1RGK3/BMeGPFpLKpjAofHcKGMsc0rSSbWwj3/emDKJkPjLkhWxZQ7Wpyl+Olvzuw96prw0AGyIqzKth87yXAA==","signed_at":"2026-12-13T15:40:36.933Z","signed_by":"(not specified)"}'
 ---
 
 # Ship Issue — Commit, PR, Merge, Teardown
@@ -612,6 +612,41 @@ Each rule below was broken in a real run. The generic form of these rules is wat
 
 **Self-check before ending ANY turn inside Steps 3b.5 to 6c (and Batch Steps 3b.5 to 6c):** is the PR still open, with this run responsible for the next action (a draft waiting to be marked ready, or an attached PR waiting for its merge or deploy)? If so, you are not done: run the wait again. An idle turn while the PR is open and green is the failure this section exists to prevent. Fleet supervision flags it as a stall (fleet-cycle Phase 4 rule 4c).
 
+### Observe-only checks: findings, not CI (imboard-ai/imboard-monorepo#5544)
+
+Some repos post a commit status that is recorded but never gates a merge, such as an advisory reviewer running in observe mode. The repo's auto-merge watcher ignores such a status, but `gh pr checks` still lists a `fail` from it. If the CI waits below counted it, a PR could never go green, or an agent would "fix" an advisory finding and push to a ready PR, and every such push re-runs the paid reviewers #5499 tries to save. So the waits read the repo's own list of observe-only status contexts and leave those contexts out of the CI-green computation. A `fail` from one is reported as a finding, never fixed.
+
+**Where the list comes from: the watcher's own definition, read from the base branch.** The list is the line `OBSERVE_ONLY_STATUS_CONTEXTS='<JSON array of context names>'`, the same line the repo's watcher evaluates (imboard-monorepo: `scripts/auto-merge-watcher.sh`, #5493). This dossier never hard-codes context names. Run this once on entry to Step 3b.5 item 2 and once on entry to Step 4, so again after every push (Bash `timeout` 60000), before the poll batch. It writes the list where the batches read it:
+
+```bash
+cd <worktree_path> && PR=<pr-number> BASE=<base_branch>
+HEAD=$(gh pr view "$PR" --json headRefOid --jq .headRefOid 2>/dev/null)
+[ -n "$HEAD" ] || { echo "OBSERVE_ONLY=[] (PR head unreadable, so every check stays a gate)"; exit 0; }
+git fetch -q origin "$BASE" 2>/dev/null
+defs=$(git grep -h -E "^OBSERVE_ONLY_STATUS_CONTEXTS='\[[^']*\]'\$" "origin/$BASE" -- '*.sh' '*.bash' '*.yml' '*.yaml' 2>/dev/null \
+  | sed -E "s/^OBSERVE_ONLY_STATUS_CONTEXTS='(.*)'\$/\1/" \
+  | jq -c -R 'fromjson? | select(type=="array" and all(.[]; type=="string"))' 2>/dev/null | sort -u)
+n=$(printf '%s' "$defs" | grep -c .)
+if [ "$n" -eq 1 ]; then obs=$defs
+else obs='[]'; [ "$n" -gt 1 ] && echo "observe-only: $n different definitions on origin/$BASE, so every check stays a gate"; fi
+printf '%s\n' "$obs" >"/tmp/ship-observe-$PR-$HEAD.json"; echo "OBSERVE_ONLY=$obs"
+```
+
+Rules, each one there for a reason:
+- **No definition means no change.** On a repo without the line (every repo but one today) the list is `[]`, the batches behave exactly as before, and every check is a gate. An unreadable file or an ambiguous definition also yields `[]`, so every error path is the strict one.
+- **The base branch is read, never the PR head.** A PR cannot add its own red check to the list. A change to the list takes effect only once it has merged into the base branch, where the watcher reads it too.
+- **Only a commit status (`StatusContext`) is excluded, never a check run of the same name**, as the watcher does. A check run's name and its workflow are under the PR's control. The batches therefore exclude a `gh pr checks` row only when its `workflow` is empty AND `statusCheckRollup` reports a `StatusContext` with that exact `context` AND no check run of that name exists (`gh pr checks` merges same-named rows, so a shared name could hide a failing check run). If the rollup read fails, nothing is excluded.
+- **The list is removed in one place.** When the repo makes the reviewer blocking (imboard-monorepo#5498 drops `security-review` from the watcher's list), this dossier follows on the next run with no edit here. Do not carry a stale copy of the list anywhere else.
+
+**What an observe-only `fail` does instead of failing CI:**
+1. The batches print it on every read (`observe_only_fail=<contexts>`, and `observe_only_nonpass=<contexts>` for observe-only statuses that failed or are still pending) and on their `RESULT=` line. It does not count as `failing`, and it does not block `green`.
+2. **Never fix it, never push for it, never re-run it.** It is not a CI failure, so Step 5 and Step 3b.5 item 3 do not apply. A push to a ready PR to answer an advisory verdict is the cost #5544 exists to remove.
+3. **Report it once per PR head**, as soon as a batch or the final pre-merge read shows it:
+   - Post one PR comment (skip it if a comment already names this head and context): `Observe-only check \`<context>\` reported fail on <short head>. It is advisory and not a merge gate (the repo's OBSERVE_ONLY_STATUS_CONTEXTS), so this run did not change code for it. Finding: <the status description> (<the status link>).` Read the description and link with `gh pr checks <pr-number> --json name,workflow,bucket,description,link`.
+   - Add `--kv observe_only_fail=<comma-separated contexts>` to the next ship milestone, and put the same contexts in the run's `observe_only_findings` output.
+   - Fixing the finding is a separate decision for the owner. If it is a real defect in this PR's scope that the review missed, say so in the run report. Do not act on it in this run.
+4. **Detached path:** the run stops after parking, often before a reviewer that skips drafts has reported. Report whatever the last read showed. A verdict that arrives after the run ended stays on the PR as a status. That is acceptable for an advisory check.
+
 ### Step 3b.5: Ready Gate — draft → ready for review (#5499)
 
 Runs on EVERY path after Step 3b and before Step 3c: detached, attached with a watcher, and attached self-merge. **Any entry into Steps 3c–6 runs this gate first**, a resumed `ship-wait` run included. Within this dossier only item 6 marks a PR ready; item 5 may send a policy-file PR back to draft, and it never touches a PR the owner marked ready.
@@ -620,7 +655,7 @@ Runs on EVERY path after Step 3b and before Step 3c: detached, attached with a w
    - That milestone records `ready=marked` or `ready=already` AND its `head=` is a prefix of the current `headRefOid` → this run (or an earlier one) already passed the gate on this exact head. Skip items 2–4 and 6, record `ready=already`.
    - Anything else — still a draft; non-draft with no such record (a human marked it ready early, or the head moved since the record); `ready=unsupported` from Step 3 → run items 2–4. Skip item 6 only when the PR is already non-draft (record `ready=already`, or `unsupported`).
    - **Item 5 runs on every entry**, whatever the branch above.
-2. **Wait for CI on the draft — same-turn, foreground, bounded.** Step 4's discipline with changes for drafts. A draft's `mergeStateStatus` is `DRAFT`, never `CLEAN`, and its `mergeable=MERGEABLE` says nothing about checks, so the gate reads every check itself and requires **at least one `pass`**. If Step 3a accepted zero `pull_request` workflows (the repo provably has none), skip this item, record `ci=none`, and go to item 4. Otherwise, once on entry to this item (and so after every push too, since item 3 returns here), clear any counters a crashed run left behind — `find /tmp -maxdepth 1 \( -name 'ship-ready-<pr-number>-*.stable' -o -name 'ship-ready-<pr-number>-*.skips' \) -delete; find /tmp -maxdepth 1 -name 'ship-ready-<pr-number>-*.start' -mmin +70 -delete` (a `.start` younger than the cap plus 10 minutes is kept, so the cap keeps counting across a quick restart; an older one belongs to a run that already hit the cap or died long ago, and a resume days later must get a fresh clock instead of timing out on its first read) — then set the Bash `timeout` to `200000` and re-run this batch back-to-back until it prints a `RESULT=` other than `pending`. Never background it, and never end the turn while it is `pending`. **In-run waits** above is binding here: between batches you may use its `gh pr checks --watch` long-wait, never a Monitor or a background task:
+2. **Wait for CI on the draft — same-turn, foreground, bounded.** Step 4's discipline with changes for drafts. A draft's `mergeStateStatus` is `DRAFT`, never `CLEAN`, and its `mergeable=MERGEABLE` says nothing about checks, so the gate reads every check itself and requires **at least one `pass`**. If Step 3a accepted zero `pull_request` workflows (the repo provably has none), skip this item, record `ci=none`, and go to item 4. Otherwise, once on entry to this item (and so after every push too, since item 3 returns here), clear any counters a crashed run left behind — `find /tmp -maxdepth 1 \( -name 'ship-ready-<pr-number>-*.stable' -o -name 'ship-ready-<pr-number>-*.skips' \) -delete; find /tmp -maxdepth 1 -name 'ship-ready-<pr-number>-*.start' -mmin +70 -delete` (a `.start` younger than the cap plus 10 minutes is kept, so the cap keeps counting across a quick restart; an older one belongs to a run that already hit the cap or died long ago, and a resume days later must get a fresh clock instead of timing out on its first read) — then run the **Observe-only checks** prelude once (it writes `/tmp/ship-observe-<pr-number>-<head sha>.json`, keyed like the batch state so another repo's PR with the same number, or an older head, is never read; a missing file means no observe-only contexts), then set the Bash `timeout` to `200000` and re-run this batch back-to-back until it prints a `RESULT=` other than `pending`. Never background it, and never end the turn while it is `pending`. **In-run waits** above is binding here: between batches you may use its `gh pr checks --watch` long-wait, never a Monitor or a background task:
 
    ```bash
    PR=<pr-number>
@@ -635,11 +670,21 @@ Runs on EVERY path after Step 3b and before Step 3c: detached, attached with a w
    while [ "$i" -lt 6 ]; do
      i=$((i + 1)); age=$(( $(date +%s) - start ))
      mg=$(gh pr view "$PR" --json mergeable --jq '.mergeable' 2>/dev/null)
-     checks=$(gh pr checks "$PR" --json bucket 2>"$B.err"); rc=$?
+     checks=$(gh pr checks "$PR" --json bucket,name,workflow 2>"$B.err"); rc=$?
      if printf '%s' "$checks" | jq -e 'type=="array"' >/dev/null 2>&1; then unread=0       # rc 8 (= pending) still returns the array
      elif grep -qi 'no checks reported' "$B.err"; then checks='[]'; unread=0               # nothing registered yet => pending
      else unread=$((unread + 1)); echo "checks unreadable (rc=$rc): $(head -c 200 "$B.err")"
        if [ "$unread" -ge 2 ]; then echo "RESULT=checks-unreadable"; exit 0; fi; sleep 25; continue
+     fi
+     obs=$(cat "/tmp/ship-observe-$PR-$HEAD.json" 2>/dev/null || echo '[]'); oof=; oob=
+     if [ "$checks" != "[]" ] && [ "$obs" != "[]" ]; then             # observe-only statuses (#5544): findings, not CI
+       sc=$(gh pr view "$PR" --json statusCheckRollup --jq '.statusCheckRollup as $r | [$r[] | select(.__typename=="StatusContext") | .context as $c | select([$r[] | select(.__typename=="CheckRun" and .name==$c)] | length == 0) | $c] | unique' 2>/dev/null)   # a name shared with any check run is never excluded
+       printf '%s' "$sc" | jq -e 'type=="array"' >/dev/null 2>&1 || sc='[]'   # unreadable rollup => exclude nothing
+       sel='((.workflow // "") == "") and (.name as $n | (($o | index([$n])) != null) and (($s | index([$n])) != null))'
+       kept=$(printf '%s' "$checks" | jq -c --argjson o "$obs" --argjson s "$sc" "[.[] | select(($sel) | not)]" 2>/dev/null) \
+         && oof=$(printf '%s' "$checks" | jq -r --argjson o "$obs" --argjson s "$sc" "[.[] | select($sel) | select(.bucket==\"fail\" or .bucket==\"cancel\") | .name] | unique | join(\",\")" 2>/dev/null) \
+         && oob=$(printf '%s' "$checks" | jq -r --argjson o "$obs" --argjson s "$sc" "[.[] | select($sel) | select(.bucket!=\"pass\" and .bucket!=\"skipping\") | .name] | unique | join(\",\")" 2>/dev/null) \
+         && checks=$kept || { oof=; oob=; }                             # a jq error keeps every check as a gate
      fi
      if [ "$checks" = "[]" ]; then pend=1; fail=0; pass=0; skip=0; else
        pend=$(printf '%s' "$checks" | jq '[.[]|select(.bucket=="pending")]|length')
@@ -647,14 +692,14 @@ Runs on EVERY path after Step 3b and before Step 3c: detached, attached with a w
        pass=$(printf '%s' "$checks" | jq '[.[]|select(.bucket=="pass")]|length')
        skip=$(printf '%s' "$checks" | jq '[.[]|select(.bucket=="skipping")]|length')
      fi
-     echo "read $i/6: age=${age}s mergeable=$mg pending=$pend failing=$fail passing=$pass skipping=$skip stable=$stable skips=$skips"
+     echo "read $i/6: age=${age}s mergeable=$mg pending=$pend failing=$fail passing=$pass skipping=$skip stable=$stable skips=$skips observe_only_fail=${oof:-none} observe_only_nonpass=${oob:-none}"
      if [ "$fail" -gt 0 ]; then rm -f "$B.stable" "$B.skips"; echo "RESULT=failing"; exit 0; fi
      if [ "$mg" = "CONFLICTING" ]; then echo "RESULT=conflicting"; exit 0; fi
      if [ "$age" -lt 60 ]; then stable=0; skips=0                     # workflows still registering: an early pending=0 proves nothing
      elif [ "$mg" = "MERGEABLE" ] && [ "$pend" -eq 0 ] && [ "$pass" -ge 1 ]; then stable=$((stable + 1)); skips=0
      elif [ "$pend" -eq 0 ] && [ "$pass" -eq 0 ] && [ "$skip" -ge 1 ]; then skips=$((skips + 1)); stable=0
      else stable=0; skips=0; fi
-     if [ "$stable" -ge 2 ]; then echo "RESULT=green"; exit 0; fi
+     if [ "$stable" -ge 2 ]; then echo "RESULT=green observe_only_fail=${oof:-none} observe_only_nonpass=${oob:-none}"; exit 0; fi
      if [ "$skips" -ge 2 ]; then echo "RESULT=all-skipped"; exit 0; fi
      if [ "$stable" -eq 0 ] && [ "$skips" -eq 0 ] && [ "$age" -ge 3600 ]; then echo "RESULT=timeout age=${age}s"; exit 0; fi
      [ "$i" -lt 6 ] && sleep 25
@@ -663,7 +708,7 @@ Runs on EVERY path after Step 3b and before Step 3c: detached, attached with a w
    ```
 
    It reads ALL checks, not only required ones, for the same reason Step 4 does: the merge watcher on the other side of `ready` blocks on any red check. Checks that skip drafts (a paid reviewer gated on `draft == false`) report as `skipping`. Outcomes:
-   - `green` → item 4. `failing` → item 3. `conflicting` → item 3's conflict hand-off.
+   - `green` → item 4; a `green` carrying `observe_only_fail=<contexts>` is also reported as **Observe-only checks** item 3 says (drafts rarely show one: advisory reviewers usually skip drafts). `failing` → item 3. `conflicting` → item 3's conflict hand-off.
    - `checks-unreadable` (two consecutive check reads that errored with anything but "no checks reported" — a permission gap such as a token without commit-status read, an API outage) or `head-unreadable` (three head reads 25 s apart failed) → hold at once, never wait it out: post `--status blocked --kv reason=<checks-unreadable|head-unreadable> --kv pr=<pr-number> --kv ready=held`, comment once on the PR with the error line the poll printed, and hand off. An unreadable read is never `pending`.
    - `all-skipped` (two reads, ≥ 60 s after the push, with nothing pending, failing or passing — e.g. a repo whose CI skips drafts entirely) → hold: no ready, no label. Post `--status blocked --kv reason=ci-all-skipped --kv pr=<pr-number> --kv ready=held`, comment once on the PR (`Left as draft: every check skipped on this draft, so CI never judged it. Not marked ready (#5499).`) and hand off. The owner decides whether that repo's CI should run on drafts.
    - `timeout` (60 minutes on one head with no push and no progress — a check stuck queued, a runner offline) → hold the same way with `reason=ready-gate-ci-timeout` and the comment `Left as draft: CI did not finish within 60 minutes on <short head>. Not marked ready (#5499).`
@@ -785,7 +830,7 @@ green read as **unconfirmed**.
 
 Merge gate — two conditions, **both confirmed on two consecutive reads ≥20s apart**: (1) `mergeStateStatus` is `CLEAN` (`gh pr view <pr-number> --json mergeStateStatus`); (2) `gh pr checks <pr-number>` shows **zero** `pending` and **zero** `fail`/`cancel`.
 
-Run this **bounded poll batch** — up to 6 reads (~2.5 min), then it EXITS with a `RESULT=` line. On entry to Step 4 (and after every Step 5 push) first clear stale state: `find /tmp -maxdepth 1 -name 'ship-stable-<pr-number>-*' ! -name '*.start' -delete; find /tmp -maxdepth 1 -name 'ship-stable-<pr-number>-*.start' -mmin +70 -delete` — a crashed run's `stable=1` must never count toward a new pair, and a days-old clock must not time out a fresh wait. It persists the consecutive-clean counter to a file so two-in-a-row survives across re-runs, and reads `bucket` from `--json`, so a skipped job never blocks and an unreported-checks window never false-greens:
+Run this **bounded poll batch** — up to 6 reads (~2.5 min), then it EXITS with a `RESULT=` line. On entry to Step 4 (and after every Step 5 push) first clear stale state: `find /tmp -maxdepth 1 -name 'ship-stable-<pr-number>-*' ! -name '*.start' -delete; find /tmp -maxdepth 1 -name 'ship-stable-<pr-number>-*.start' -mmin +70 -delete` — a crashed run's `stable=1` must never count toward a new pair, and a days-old clock must not time out a fresh wait. Then run the **Observe-only checks** prelude once. It persists the consecutive-clean counter to a file so two-in-a-row survives across re-runs, and reads `bucket` from `--json`, so a skipped job never blocks and an unreported-checks window never false-greens:
 
 ```bash
 PR=<pr-number>
@@ -800,20 +845,31 @@ start=$(cat "$SF.start"); stable=$(cat "$SF" 2>/dev/null || echo 0); unread=0; i
 while [ "$i" -lt 6 ]; do
   i=$((i + 1)); age=$(( $(date +%s) - start ))
   mss=$(gh pr view "$PR" --json mergeStateStatus --jq '.mergeStateStatus' 2>/dev/null)
-  checks=$(gh pr checks "$PR" --json bucket 2>"$SF.err"); rc=$?
+  checks=$(gh pr checks "$PR" --json bucket,name,workflow 2>"$SF.err"); rc=$?
   if printf '%s' "$checks" | jq -e 'type=="array"' >/dev/null 2>&1; then unread=0
   elif grep -qi 'no checks reported' "$SF.err"; then checks='[]'; unread=0
   else unread=$((unread + 1)); echo "checks unreadable (rc=$rc): $(head -c 200 "$SF.err")"
     if [ "$unread" -ge 2 ]; then echo "RESULT=checks-unreadable"; exit 0; fi; sleep 25; continue
   fi
+  obs=$(cat "/tmp/ship-observe-$PR-$HEAD.json" 2>/dev/null || echo '[]'); oof=; oob=
+  if [ "$checks" != "[]" ] && [ "$obs" != "[]" ]; then             # observe-only statuses (#5544): findings, not CI
+    sc=$(gh pr view "$PR" --json statusCheckRollup --jq '.statusCheckRollup as $r | [$r[] | select(.__typename=="StatusContext") | .context as $c | select([$r[] | select(.__typename=="CheckRun" and .name==$c)] | length == 0) | $c] | unique' 2>/dev/null)   # a name shared with any check run is never excluded
+    printf '%s' "$sc" | jq -e 'type=="array"' >/dev/null 2>&1 || sc='[]'   # unreadable rollup => exclude nothing
+    sel='((.workflow // "") == "") and (.name as $n | (($o | index([$n])) != null) and (($s | index([$n])) != null))'
+    kept=$(printf '%s' "$checks" | jq -c --argjson o "$obs" --argjson s "$sc" "[.[] | select(($sel) | not)]" 2>/dev/null) \
+      && oof=$(printf '%s' "$checks" | jq -r --argjson o "$obs" --argjson s "$sc" "[.[] | select($sel) | select(.bucket==\"fail\" or .bucket==\"cancel\") | .name] | unique | join(\",\")" 2>/dev/null) \
+      && oob=$(printf '%s' "$checks" | jq -r --argjson o "$obs" --argjson s "$sc" "[.[] | select($sel) | select(.bucket!=\"pass\" and .bucket!=\"skipping\") | .name] | unique | join(\",\")" 2>/dev/null) \
+      && checks=$kept || { oof=; oob=; }                             # a jq error keeps every check as a gate
+  fi
   if [ "$checks" = "[]" ]; then pend=1; fail=0; else      # no checks reported yet => not ready
     pend=$(printf '%s' "$checks" | jq '[.[]|select(.bucket=="pending")]|length')
     fail=$(printf '%s' "$checks" | jq '[.[]|select(.bucket=="fail" or .bucket=="cancel")]|length')
   fi
-  echo "read $i/6: age=${age}s mss=$mss pending=$pend failing=$fail stable=$stable"
+  echo "read $i/6: age=${age}s mss=$mss pending=$pend failing=$fail stable=$stable observe_only_fail=${oof:-none} observe_only_nonpass=${oob:-none}"
   if [ "$fail" -gt 0 ]; then echo 0 >"$SF"; echo "RESULT=failing"; exit 0; fi
-  if [ "$mss" = "CLEAN" ] && [ "$pend" -eq 0 ]; then stable=$((stable + 1)); else stable=0; fi
-  if [ "$stable" -ge 2 ]; then echo 0 >"$SF"; echo "RESULT=green"; exit 0; fi
+  ok=$mss; [ "$mss" = "UNSTABLE" ] && [ -n "$oob" ] && ok=CLEAN     # everything else is done and passing, so UNSTABLE is the observe-only status (#5544)
+  if [ "$ok" = "CLEAN" ] && [ "$pend" -eq 0 ]; then stable=$((stable + 1)); else stable=0; fi
+  if [ "$stable" -ge 2 ]; then echo 0 >"$SF"; echo "RESULT=green observe_only_fail=${oof:-none} observe_only_nonpass=${oob:-none}"; exit 0; fi
   if [ "$stable" -eq 0 ] && [ "$age" -ge 3600 ]; then echo "RESULT=timeout age=${age}s"; exit 0; fi
   [ "$i" -lt 6 ] && sleep 25
 done
@@ -822,7 +878,7 @@ echo "$stable" >"$SF"; echo "RESULT=pending stable=$stable age=${age}s"
 
 Set the Bash tool `timeout` to `200000` (200s) so the batch isn't cut off mid-poll. Then:
 
-- `RESULT=green` ⇒ two consecutive confirmed-clean reads. Go to **Step 6 now, in this same turn**.
+- `RESULT=green` ⇒ two consecutive confirmed-clean reads. Go to **Step 6 now, in this same turn**. If it carries `observe_only_fail=<contexts>` (anything but `none`), report the finding as **Observe-only checks** item 3 says before Step 6, and change no code for it.
 - `RESULT=failing` ⇒ **Step 5**.
 - `RESULT=timeout` (60 minutes on one head with no progress), `RESULT=checks-unreadable` or `RESULT=head-unreadable` ⇒ do NOT merge and do NOT keep polling: post `--status blocked --kv reason=<ci-wait-timeout|checks-unreadable|head-unreadable> --kv pr=<pr-number>`, comment once on the PR with the last poll line, and apply Step 5 item 5's hand-off. The wait is bounded on every outcome.
 - `RESULT=pending` ⇒ **immediately run the batch again (or the In-run waits long-wait, then the batch). Do NOT yield, do NOT background, do
@@ -830,12 +886,14 @@ Set the Bash tool `timeout` to `200000` (200s) so the batch isn't cut off mid-po
   batches covers a ~20-min CI; do NOT stop polling at the 12-min mark). Each re-run resumes
   the counter from the file.
 - `mergeStateStatus` values other than `CLEAN` (`UNSTABLE`, `BLOCKED`, `BEHIND`, `UNKNOWN`)
-  reset the counter inside the batch — `UNSTABLE`/`UNKNOWN` usually just means not every check
+  reset the counter inside the batch. One exception: `UNSTABLE` counts as clean when every remaining check has finished and passed and an observe-only status is what is not passing, failed or still pending (`observe_only_nonpass=`; **Observe-only checks**). A non-required status that fails makes GitHub report `UNSTABLE`, so without this exception the gate could never pass — `UNSTABLE`/`UNKNOWN` usually just means not every check
   has reported yet; keep re-running, do not treat it as a failure on its own.
 
 **Known transient false-blocks (re-run once, don't escalate):** a required check failing with a known-flaky/environmental signature *unrelated to the diff* — a codegen race (e.g. a docs/`.source` "not a module" / missing-property typecheck on a PR touching no docs), or a freshly-published dependency advisory the PR never introduced (OSV-Scanner on a transitive dep). Run `gh run rerun <run-id> --failed` once before treating it as a real Step-6 failure. If the advisory is genuinely on `main` too, the fix is a separate dependency-bump PR, not this one.
 
 ### Step 5: Handle CI Failures (max 2 attempts)
+
+Only a check the batch counted as `failing` comes here. An observe-only status (`observe_only_fail=` on the batch line) is a finding to report, not a failure to fix (**Observe-only checks**). Never push a fix for one, and never spend a fix attempt on it.
 
 1. Identify the failed job: `gh pr checks <pr-number>`; view its logs: `gh run view <run-id> --log-failed`
 2. Read the failure output, find the root cause, fix the code, and run the failing command locally to confirm the fix
@@ -857,7 +915,7 @@ Set the Bash tool `timeout` to `200000` (200s) so the batch isn't cut off mid-po
 
 **Only after the Step 4 gate exited with `stable=2`.** Re-confirm with one final read
 immediately before merging — `gh pr view <pr-number> --json mergeStateStatus` must still
-be `CLEAN`. If it regressed to `UNSTABLE`/`BLOCKED` (a check re-queued or a new push
+be `CLEAN`. If it reads `UNSTABLE` and the Step 4 batch's `RESULT=green` line carried `observe_only_nonpass=` other than `none` (**Observe-only checks**), do not judge it by eye: re-run the Step 4 batch now (Bash `timeout` 200000) and merge only on a fresh `RESULT=green`; anything else returns to Step 4. If it regressed to `UNSTABLE`/`BLOCKED` for any other reason (a check re-queued or a new push
 landed), return to Step 4; never merge on a stale green.
 
 **Then re-run Step 3a.5's verdict-freshness gate, if and only if the head moved** since that gate last ran (Step 3a.5, or Step 3b.5 item 4) — i.e. Step 5 pushed a CI fix after the PR was marked ready. This is the self-merge path's authorization point, and it comes after the CI-fix loop has settled, never per attempt; an unchanged head carries Step 3a.5's result forward with no second Agent 7. A green build on a head the review never saw is exactly what this catches: `reason=verdict-stale-not-met` stops the run instead of merging it, and the values it produces go on Step 8's milestone.
@@ -1101,6 +1159,7 @@ Let the CLI stamp `at=` and compute `next=report` — do not pass either; never 
 - `ci_fix_attempts`: number of CI fix-and-push cycles run in Step 3b.5 and Step 5 together
 - `ready`: marked | already | unsupported | held — whether Step 3b.5 marked the PR ready (`held` = left a draft on purpose; the blocked milestone's `reason=` says why)
 - `post_ready_pushes`: pushes after the PR was marked ready (each re-runs paid reviewers; `0` on a clean run)
+- `observe_only_findings`: the observe-only status contexts that reported `fail` on the merged (or parked) head, each with its one-line description, or `none`. They were reported on the PR and not fixed (**Observe-only checks**, imboard-monorepo#5544)
 - `verdict_head`: the short sha the conformance verdict that authorized the merge actually covered (`none` when the issue carries no acceptance criteria)
 - `verdict_refreshed`: true | false — whether Step 3a.5 had to re-run Agent 7 because the reviewed diff was stale
 - `verdict_check`: tree | patch-id | inconclusive | sha-fallback — which comparison Step 3a.5 used to decide freshness (`inconclusive` = the comparison could not run — e.g. git < 2.39 on a rebased head, or an empty patch-id — and was treated as stale)
@@ -1122,6 +1181,7 @@ Let the CLI stamp `at=` and compute `next=report` — do not pass either; never 
 - [ ] Detached only: a merge mechanism was found BEFORE parking (confirmed watcher workflow, or native auto-merge allowed and requested after review + Step 3a.5) — with neither, the run switched to attached and said so; after parking, `autoMergeRequest` non-null or a confirmed watcher was asserted (a label is never proof), else the run fell back to attached (wait for required checks, self-merge with an allowed method) rather than idling in a merge watch — `reason=no-merge-mechanism` only when no allowed merge method exists. The chosen `ship_mode`, `merge_mechanism` and `ship_evidence` are on the ship runstate (Step 3c item 3b (ship-mode record), Step 8)
 - [ ] No merge — in any ship mode, including native auto-merge requests — was authorized before the full review round completed
 - [ ] CI passed (or failures fixed within 2 attempts), confirmed green on two consecutive stable polls — not a single transient success
+- [ ] Observe-only status contexts came from the base branch's `OBSERVE_ONLY_STATUS_CONTEXTS` line (none on a repo without one, and every check stayed a gate). Only a `StatusContext` with a listed context was left out of CI-green, never a check run. A `fail` from one was reported once per head (PR comment, `observe_only_fail=` on the milestone, `observe_only_findings` in the output), and no push or fix attempt was made for it
 - [ ] Every in-run wait (ready-gate CI, Step 4 CI, merge confirmation, deploy) ran in the foreground as bounded calls under the tool timeout, re-entered on `pending`. None used a Monitor, a background task, or a turn that ended while the PR was open and this run owned the next action (**In-run waits**, #1291)
 - [ ] PR merged (squash)
 - [ ] Merge confirmed: `gh pr view` shows `mergedAt` non-null and `state` `MERGED` (Step 6b)
@@ -1138,6 +1198,7 @@ Let the CLI stamp `at=` and compute `next=report` — do not pass either; never 
 | Symptom | Fix |
 |---|---|
 | CI fails after fixes | See Step 5 item 5 — after 2 attempts, stop and hand off on the issue (`decision-pending` label + comment). Do not open a new issue. May be an infrastructure issue rather than a code issue — say so in the comment. |
+| A PR stays red or `UNSTABLE` only because of an advisory reviewer's `fail` (e.g. `security-review` in observe mode) | That context should be on the repo's observe-only list. Check that the base branch defines exactly one `OBSERVE_ONLY_STATUS_CONTEXTS='[...]'` line that names it (the prelude prints `OBSERVE_ONLY=`). A PR that adds the context does not count until it merges. If it is listed and the batch still reports `failing`, the failing row is a check run (the `Review` job itself crashed, say), not the status. That is a broken reviewer: re-run it once, and never edit code for it. When the repo makes the reviewer blocking (imboard-monorepo#5498), it drops the context from the list and this dossier gates on it again with no edit here. |
 | Phantom success / flaky check status | Never merge on one read — require two consecutive `CLEAN` + zero-pending reads (Step 4). |
 | Merge stall / "I'll be notified when CI is done" / PR sits as a green draft until someone messages the agent | Backgrounding the CI wait is this phase's most common failure. The PR goes green but is never marked ready or merged, because a dispatched agent's Monitor or background notice is queued, not delivered, until something else wakes it (#1291). Never do that. Steps 3b.5 and 4 are foreground, same-turn loops (**In-run waits**). |
 | `reason=merge-unavailable` | Step 6's REST merge (`gh api -X PUT .../pulls/<n>/merge`) returned a 5xx on every attempt — up to 5 retries with backoff over ~3 minutes — and `gh pr view <pr-number> --json mergedAt` stayed null after each poll. Not a code-review blocker: the PR is green and the verdict is fresh, GitHub's merge endpoint itself is unavailable. Stop and hand off (`decision-pending` label + comment naming the attempt count and the last error body); do NOT fall back to `gh pr merge`, and do NOT spend a Step 5 CI-fix attempt on it — the PR's own checks are unaffected. |
