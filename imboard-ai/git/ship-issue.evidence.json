@@ -1,10 +1,10 @@
 {
   "evidence_schema_version": "1.0.0",
   "dossier": "imboard-ai/git/ship-issue",
-  "version": "1.23.0",
+  "version": "1.24.0",
   "checksum": {
     "algorithm": "sha256",
-    "hash": "e97ebe480ce4b5003b7a04c5c25c03f440ebe972ccea91ffa9c5924351fd00b5"
+    "hash": "ded6284554b358f8261734232e56c4cc86748f58f4e20aae783839e59f6badec"
   },
   "entries": [
     {
@@ -121,6 +121,17 @@
       "anchor": "Observe-only checks: findings, not CI (imboard-ai/imboard-monorepo#5544)",
       "rationale": "A non-required advisory status (security-review in observe mode) failing made ship's CI waits read red and mergeStateStatus UNSTABLE; agents pushed fixes to ready PRs, re-running the paid reviewer. The list is read from the base branch's watcher definition so there is one source and a PR cannot exempt its own check; only StatusContexts with no same-named check run are excluded, matching the auto-merge watcher (#5493).",
       "created_at": "2026-12-13T15:41:20.817Z",
+      "evidence": [
+        {
+          "provider": "claude-code",
+          "session": "4f428431-6540-4ba2-a1c6-444acb2a647a"
+        }
+      ]
+    },
+    {
+      "anchor": "In-run waits: foreground only, never idle (ai-dossier#1291)",
+      "rationale": "The poll batches ran under a 200000 ms tool timeout sized for fast reads. Measured on hcc 2026-12-14 (imboard-monorepo PR #5566): a read is 3 gh calls, ~17 s with a per-call GitHub App token mint (~4.5 s each), ~3 s with a reused token; #5544 saw ~36 s. A 6-read batch took 231 s at real cost and 364 s at ~38 s reads, so 200 s pushed it to the background. A 420 s in-loop time budget under a 600000 ms tool timeout bounds the call whatever a read costs (#1294).",
+      "created_at": "2026-12-14T08:58:36.059Z",
       "evidence": [
         {
           "provider": "claude-code",
