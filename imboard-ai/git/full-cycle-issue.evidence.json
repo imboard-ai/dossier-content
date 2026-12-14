@@ -1,10 +1,10 @@
 {
   "evidence_schema_version": "1.0.0",
   "dossier": "imboard-ai/git/full-cycle-issue",
-  "version": "3.22.0",
+  "version": "3.23.0",
   "checksum": {
     "algorithm": "sha256",
-    "hash": "bf0f681812d6026b7aab1b2969eb7ce8d4a8d7faf4d70ebdaf34e739e1dc6af2"
+    "hash": "e64f09323c9faa1775877d4cdd6f7c49cb4d6a5f1deb1fcf8c6382aae6527090"
   },
   "entries": [
     {
@@ -44,6 +44,17 @@
       "anchor": "Phase 5: Ship",
       "rationale": "Two runs on 2026-12-13 (imboard-monorepo#5564, ai-dossier#1290) armed a Monitor/background CI wait in the ready gate and went idle; a subagent's completion notice is queued until its next turn (measured: Monitor ended 13:28:57Z, delivered 13:52:48Z on the orchestrator's message), so the PRs sat as green drafts 30-40 min (ai-dossier#1291). Item 6 no longer accepts a harness monitor as the armed watch for a dispatched run.",
       "created_at": "2026-12-13T14:41:27.031Z",
+      "evidence": [
+        {
+          "provider": "claude-code",
+          "session": "4f428431-6540-4ba2-a1c6-444acb2a647a"
+        }
+      ]
+    },
+    {
+      "anchor": "Phase 4: Review",
+      "rationale": "Item 5: named dispatched runs (imboard-monorepo#5544, #5573, #5582) idled 'waiting for review': the reviewer's SubagentHandback failed ('spawner no longer running') and the resend reached the orchestrator. Confirmed in transcripts, reproduced on #1296's own reviewer. Children now write a report file and SendMessage the spawner; first copy wins; recover from file/transcript; never end a turn waiting (ai-dossier#1296).",
+      "created_at": "2026-12-14T12:23:05.335Z",
       "evidence": [
         {
           "provider": "claude-code",
