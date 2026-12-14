@@ -1,10 +1,10 @@
 {
   "evidence_schema_version": "1.0.0",
   "dossier": "imboard-ai/git/fleet-cycle",
-  "version": "1.14.0",
+  "version": "1.15.0",
   "checksum": {
     "algorithm": "sha256",
-    "hash": "0eaffb7b67fd3d14a9e9265e1edf46c466739af3e8a9379eb7253e29a0c20191"
+    "hash": "e1278bc2ea456e89d4eb8ef9a5cb970b92b9437bab938fcc99c77a2c95555dca"
   },
   "entries": [
     {
@@ -26,6 +26,17 @@
         {
           "provider": "claude-code",
           "session": "79471909-21cd-4ef9-8924-7a99e3cf0f6f"
+        }
+      ]
+    },
+    {
+      "anchor": "Phase 4: Dispatch and Supervise",
+      "rationale": "Rule 4d: reviewer hand-backs of dispatched agents reached the orchestrator instead of the agent, which sat idle 'waiting for review' (imboard-monorepo#5544, #5573, #5582; the orchestrator had to relay by hand). The orchestrator maps parentAgentId in the reviewer's meta.json to the owner, relays the full report, and nudges runs idle on review >10 min once all their reviewers have finished (ai-dossier#1296).",
+      "created_at": "2026-12-14T12:22:55.505Z",
+      "evidence": [
+        {
+          "provider": "claude-code",
+          "session": "4f428431-6540-4ba2-a1c6-444acb2a647a"
         }
       ]
     }
