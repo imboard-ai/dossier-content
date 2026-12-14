@@ -1,10 +1,10 @@
 {
   "evidence_schema_version": "1.0.0",
   "dossier": "imboard-ai/git/ship-issue",
-  "version": "1.24.0",
+  "version": "1.25.0",
   "checksum": {
     "algorithm": "sha256",
-    "hash": "ded6284554b358f8261734232e56c4cc86748f58f4e20aae783839e59f6badec"
+    "hash": "bd769d010c796bd8b989ecdbe1d64294a1e80f6af9849abdd04faf29d7d78e97"
   },
   "entries": [
     {
@@ -132,6 +132,17 @@
       "anchor": "In-run waits: foreground only, never idle (ai-dossier#1291)",
       "rationale": "The poll batches ran under a 200000 ms tool timeout sized for fast reads. Measured on hcc 2026-12-14 (imboard-monorepo PR #5566): a read is 3 gh calls, ~17 s with a per-call GitHub App token mint (~4.5 s each), ~3 s with a reused token; #5544 saw ~36 s. A 6-read batch took 231 s at real cost and 364 s at ~38 s reads, so 200 s pushed it to the background. A 420 s in-loop time budget under a 600000 ms tool timeout bounds the call whatever a read costs (#1294).",
       "created_at": "2026-12-14T08:58:36.059Z",
+      "evidence": [
+        {
+          "provider": "claude-code",
+          "session": "4f428431-6540-4ba2-a1c6-444acb2a647a"
+        }
+      ]
+    },
+    {
+      "anchor": "In-run waits: foreground only, never idle (ai-dossier#1291)",
+      "rationale": "Rule 8 (imboard-monorepo#5573): on hosts whose gh wrapper mints a GitHub App token per call (~4.5 s), each Bash tool call is a fresh shell, so every multi-gh block now sources gh-agent-env first when it is on PATH: one mint per call, token held in that shell's env only (owner decision: memory only, never disk). Measured on hcc 2026-12-14, PR #5566: a poll read 18-22 s -> 2.3-3.7 s; a 6-read batch's gh time 95 s -> 17 s. No-op where gh-agent-env is absent.",
+      "created_at": "2026-12-14T09:44:56.310Z",
       "evidence": [
         {
           "provider": "claude-code",
