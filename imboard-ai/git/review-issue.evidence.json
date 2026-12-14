@@ -1,10 +1,10 @@
 {
   "evidence_schema_version": "1.0.0",
   "dossier": "imboard-ai/git/review-issue",
-  "version": "1.19.0",
+  "version": "1.20.0",
   "checksum": {
     "algorithm": "sha256",
-    "hash": "1b107adfd23f3b42ee7e38d7c0b35f9c50d567da987c24b9cf81759d1b83ce20"
+    "hash": "e208ad5203a601744c6d6a38c10d773ba73af2e494573cee5889e4983c13cd95"
   },
   "entries": [
     {
@@ -37,6 +37,17 @@
         {
           "provider": "claude-code",
           "session": "127d9886-7b56-4370-80f2-5a65e5263233"
+        }
+      ]
+    },
+    {
+      "anchor": "Step 3: Run the Tier's Review Agents in Parallel",
+      "rationale": "Delivery contract: a named runner's reviewer hand-back fails ('spawner no longer running') and resends go to the orchestrator (imboard-monorepo#5544/#5573/#5582; reproduced on ai-dossier#1296). SendMessage to a busy agent queues until its turn ends, so an attempt-unique report file is the in-turn channel. The transcript recipe takes the longest hand-back: failed retries shrink to stubs (ai-dossier#1296).",
+      "created_at": "2026-12-14T12:23:05.924Z",
+      "evidence": [
+        {
+          "provider": "claude-code",
+          "session": "4f428431-6540-4ba2-a1c6-444acb2a647a"
         }
       ]
     }
