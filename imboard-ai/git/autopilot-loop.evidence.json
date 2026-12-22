@@ -1,0 +1,22 @@
+{
+  "evidence_schema_version": "1.0.0",
+  "dossier": "imboard-ai/git/autopilot-loop",
+  "version": "1.4.0",
+  "checksum": {
+    "algorithm": "sha256",
+    "hash": "089b24a486dc05018bc202ee0b334c23b753fcc5c1778867762a8f5c0c7887f8"
+  },
+  "entries": [
+    {
+      "anchor": "Group before ranking.",
+      "rationale": "The loop ranked single issues, noticed two that shared the same checks, and used the overlap only to serialize them. The owner pointed out that grouping saves CI cycles and that groups are what should be prioritized. Batching came after ranking (old step 6), so groups were never considered.",
+      "created_at": "2026-12-22T07:58:35.698Z",
+      "evidence": [
+        {
+          "provider": "claude-code",
+          "session": "3ba03371-def6-480a-a542-8f0d26d6f16d"
+        }
+      ]
+    }
+  ]
+}
