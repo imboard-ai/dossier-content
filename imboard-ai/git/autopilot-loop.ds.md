@@ -4,10 +4,10 @@ description: 'Progress a repository''s GitHub backlog unattended for hours: each
 metadata:
   dossier.dossier_schema_version: '1.0.0'
   dossier.title: 'Autopilot Loop — Unattended, Budget-Gated Backlog Orchestration'
-  dossier.version: '1.3.0'
+  dossier.version: '1.4.0'
   dossier.protocol_version: '"1.0"'
   dossier.status: 'Draft'
-  dossier.last_updated: '2026-12-11'
+  dossier.last_updated: '2026-12-22'
   dossier.objective: 'Progress a repository''s GitHub backlog unattended for hours: each self-paced cycle checks a usage budget, picks the highest-value unit of work, dispatches cheaper worker agents that take it to a green-CI PR, reviews and merges it as the orchestrator, verifies releases, files follow-ups, and logs every cycle to a pinned tracking issue that doubles as the owner''s steering channel'
   dossier.category: '["development"]'
   dossier.tags: '["github","autonomous","orchestration","loop","autopilot","budget","observability","review","full-cycle"]'
@@ -18,8 +18,8 @@ metadata:
   dossier.inputs: '{"optional":[{"default":40,"description":"Stop the loop when the weekly (7-day) model usage reaches this percentage. The meter is usually account-wide, so other sessions count too.","name":"budget_cap_percent","type":"number"},{"default":85,"description":"When the short (e.g. 5-hour) usage window reaches this percentage, wait for its reset instead of stopping.","name":"short_window_pause_percent","type":"number"},{"description":"Shell command that prints current usage percentages (weekly and short window). If absent or failing, the loop must NOT dispatch new work until a reading succeeds.","example":"python3 ~/projects/general/ai-usage/ai-usage.py --no-cache","name":"usage_command","type":"string"},{"default":"merge","description":"What the loop may do without asking: ''pr'' (open PRs only), ''merge'' (merge after green CI + orchestrator review), ''release'' (merge and let releases publish). The owner sets this at kickoff.","name":"authority","type":"string"},{"default":"sonnet","description":"Model for worker subagents that implement issues. The orchestrator itself should be the strongest available model; workers can be a cheaper tier.","name":"worker_model","type":"string"},{"default":2,"description":"Concurrent worker units per cycle. Review time, not tokens, is the real bottleneck: 2 is the sustainable default; raise only for trivially reviewable work.","name":"max_parallel_workers","type":"number"},{"default":6,"description":"Run an independent lessons-learned review every N hours of loop time.","name":"lessons_interval_hours","type":"number"},{"description":"Existing issue number to use as the loop''s log/steering channel. If omitted, the loop creates and pins one.","name":"log_issue","type":"number"},{"default":"user-interaction-needed","description":"Label for issues blocked on something only the owner can do (accounts, secrets, purchases, external settings).","name":"owner_action_label","type":"string"},{"default":"sonnet","description":"Model for the per-cycle backlog triage subagent (labels every open issue P0–P3, flags overlaps and already-resolved items, emits a ranked queue). Cheap tier is fine; the orchestrator reviews its labels.","name":"triage_model","type":"string"},{"default":"P0-critical,P1-high,P2-medium,P3-low","description":"Priority label names, highest first. Created at kickoff if missing.","name":"priority_labels","type":"string"}],"required":[{"description":"GitHub repository to work on, as owner/name. The local checkout must be the current working directory (or its parent for nested layouts).","example":"imboard-ai/ai-dossier","name":"repo","type":"string"}]}'
   dossier.outputs: '{"files":[]}'
   dossier.authors: '[{"name":"Yuval Dimnik"}]'
-  dossier.checksum: '{"algorithm":"sha256","hash":"9086cd658852c387403306adb11928192f1f1c87fa1c2487f4d6d9d52404ec1b"}'
-  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"trFttgFb84H/o3hT+KTOPydrSkQZk3G0hrnuoLi77zGgsbwrBeIPdyvrlz+kEtYKVXtcN2yj+3b6ysmhNBZLDQ==","signed_at":"2026-12-11T06:39:49.266Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
+  dossier.checksum: '{"algorithm":"sha256","hash":"089b24a486dc05018bc202ee0b334c23b753fcc5c1778867762a8f5c0c7887f8"}'
+  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","key_id":"imboard-ai","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"HSeN0/VFVauVVhGfy6TzCdx2nkJXuEnSpYvSrWlRUAh0Q2vMBnwLxm4ly1in2C49quVQTaG6eTnG5pHKE0NNCw==","signed_at":"2026-12-22T07:58:14.606Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
 ---
 
 # Autopilot Loop — Unattended, Budget-Gated Backlog Orchestration
@@ -67,7 +67,7 @@ This dossier encodes a procedure that was run for 11+ cycles on a real repo (25+
    - Schedule the fallback wakeup at ≤30 minutes while workers are in flight.
 5. **Budget changes.** When the owner raises or lowers the cap, record it on the log issue and apply it from the next gate check.
 
-## Phase 2: Triage the whole backlog, then pick
+## Phase 2: Triage the whole backlog, group it, then pick
 
 The loop files follow-ups every cycle, and other actors file issues too. Without an explicit triage step, picks drift toward whatever is fresh in the orchestrator's context. Follow-ups then compete unlabelled with years-old roadmap items, and two actors build the same thing twice. So every cycle re-ranks the **entire** open backlog before picking.
 
@@ -80,19 +80,29 @@ The loop files follow-ups every cycle, and other actors file issues too. Without
      - **P3**: nice-to-have, docs polish, long-horizon.
    - **Flag overlaps**: post one short comment on the newer or narrower issue ("Overlaps #X …"). Never close.
    - **List likely-already-resolved issues** (a merged PR matches) for the orchestrator to verify and close with evidence.
-   - Output a **ranked queue**.
+   - **Propose groups** (step 3): issues that change the same code or that the same verification run would prove, each with its evidence.
+   - Output a **ranked queue of groups**. An issue that groups with nothing is a group of one.
 2. **Orchestrator reviews the triage** (spot-check labels, especially P0/P1 and anything it downgraded) before acting on it.
-3. **Ranking rule** for the queue:
+3. **Group before ranking.** CI, review and deploy are paid per PR, not per issue, so look for issues that can share one PR **before** choosing what to run, not after. Shared code is a reason to combine two issues first, and a reason to serialize them only when combining is ruled out.
+   - **Signals**, strongest first: same symbols or files · same module or test suite · same CI jobs or test setup would prove them · filed from the same review or incident. Cite the evidence; a shared label alone is not enough.
+   - **Choose the vehicle** for each group:
+     - *Batch cycle* when members are independently revertible and the batch-preparation procedure admits them. Its eligibility rules win (for example: no browser-verified member, limits on high-risk members and on risky members in the same area).
+     - *One full cycle on one issue* when members change the same symbols or batch preparation refuses the group, and one reviewer can still judge the whole diff. Fold the narrower issue into the broader one: copy its acceptance criteria over, link both ways, and close it as folded. Never fold an issue another actor has claimed.
+     - *Separate runs, serialized* when neither fits.
+   - **Keep an issue out of its group** when: it is urgent (P0, or a live security or data problem) and the group would delay it · the combined diff is too large to review properly · one member is likely to stall on a decision and hold the others · it is already past planning in another run.
+   - Record each group considered and rejected, with the reason, in the cycle log.
+4. **Ranking rule** for the queue of groups:
+   - A group takes the tier of its highest member. Within a tier, prefer the group that resolves more value per PR (members × their tier, against review size). Never pad a group with low-value issues to raise its rank.
    - Tier order: P0 → P1 → P2 → P3.
-   - Within a tier: (a) follow-ups of recently merged code; (b) machinery bugs other actors hit; (c) owner-directed work; (d) the rest, oldest first.
+   - Between otherwise equal groups: (a) follow-ups of recently merged code; (b) machinery bugs other actors hit; (c) owner-directed work; (d) the rest, oldest first.
    - **Aging**: an issue skipped for 3 consecutive cycles moves up one position group, so nothing starves.
-   - The owner's `prioritize #N` / `skip #N` override everything.
-4. **Exclude from picking**: `in-progress`, `blocked`, the owner-action label, issues with open PRs, and anything claimed by another actor.
-5. **Old roadmap epics** are rarely a cycle's unit. Triage them instead: close what's shipped with evidence, rescope the rest into concrete gaps, escalate direction questions to the owner.
-6. **Batch related small issues into one unit** (same files/area, one PR). Keep parallel units on **disjoint files**.
-7. **Close issues that are already resolved** with evidence (commands, versions, links) instead of re-doing them. Close deliberate non-goals with the decision and what was left out on purpose.
-8. **Claim** each picked issue with `in-progress`, and post `Cycle N — started` (usage before, picked + why, skipped + why).
-9. **Every follow-up the loop files** gets a priority label and `loop-followup` **at creation**. Never file an unranked issue.
+   - The owner's `prioritize #N` / `skip #N` override everything. `prioritize #N` lifts #N's whole group unless that would delay #N.
+5. **Exclude from picking**: `in-progress`, `blocked`, the owner-action label, issues with open PRs, and anything claimed by another actor.
+6. **Old roadmap epics** are rarely a cycle's unit. Triage them instead: close what's shipped with evidence, rescope the rest into concrete gaps, escalate direction questions to the owner.
+7. **Keep parallel units on disjoint files.** Two units that touch the same code should have been one group, or run one after the other.
+8. **Close issues that are already resolved** with evidence (commands, versions, links) instead of re-doing them. Close deliberate non-goals with the decision and what was left out on purpose.
+9. **Claim** each picked issue with `in-progress`, and post `Cycle N — started` (usage before, picked groups + why, groups rejected + why, skipped + why).
+10. **Every follow-up the loop files** gets a priority label and `loop-followup` **at creation**. Never file an unranked issue.
 
 ## Phase 3: Dispatch workers
 
@@ -156,7 +166,7 @@ For every PR a worker reports ready:
 
 1. Usage after.
 2. File follow-ups for everything deliberately left out, anything found in review but out of scope, and anything observed but unexplained (e.g. an intermittent 403). **Don't claim a root cause you haven't proven.**
-3. Post `Cycle N — done` on the log issue with: usage before/after · picked + why · PRs + releases (with links) · outcome · review verdict (what the orchestrator caught) · non-green runs on main · restart-needed items · follow-ups filed (with their P labels) · **the next top-5 queue with one-line reasons**, so the owner can reorder with `prioritize` / `skip` from a phone.
+3. Post `Cycle N — done` on the log issue with: usage before/after · picked + why · PRs + releases (with links) · outcome · review verdict (what the orchestrator caught) · non-green runs on main · restart-needed items · follow-ups filed (with their P labels) · issues resolved per PR this cycle · **the next top-5 groups (members + one-line reason)**, so the owner can reorder with `prioritize` / `skip` from a phone.
 4. Summarize the same in-session, with direct links.
 5. **Sweep workers**: stop any worker whose units are all merged or closed. Only workers with live assignments may remain.
 6. Schedule the next wakeup: if workers are running, a long fallback (≈30 min), because their completion notifications are the real wake signal. Otherwise start the next cycle now.
@@ -193,6 +203,7 @@ Anything only the owner can do becomes an issue labelled `owner_action_label` wi
 16. Stall-check workers every wakeup. Silence is not progress.
 17. Remove a worktree only after the PR is confirmed `MERGED`. Stop each worker once its work is merged or closed.
 18. Worker PRs open as drafts; only the orchestrator marks them ready, after its review and fixes, never for a review-policy PR. A draft left at cycle close is listed in the cycle log with why (#5499).
+19. Group before you rank. Overlap between issues is a chance to share a PR first, and an ordering constraint second. An urgent fix never waits for its group.
 
 ## Verification checklist
 
@@ -202,6 +213,6 @@ Anything only the owner can do becomes an issue labelled `owner_action_label` wi
 - [ ] Every release claimed in the log is visible on its registry.
 - [ ] Every deliberate omission and review finding is merged, filed, or explicitly withdrawn with a reason.
 - [ ] A lessons-learned review ran at each interval, and its defects were filed or fixed.
-- [ ] Every open issue carries a priority label; every cycle comment shows the ranked top-5 queue.
+- [ ] Every open issue carries a priority label; every cycle comment shows the ranked top-5 groups.
 - [ ] No finished worker is left running; no worktree was removed for an unmerged PR.
 - [ ] The loop stopped (or will stop) at the budget cap with a final summary.
