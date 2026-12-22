@@ -1,10 +1,10 @@
 {
   "evidence_schema_version": "1.0.0",
   "dossier": "imboard-ai/git/autopilot-loop",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "checksum": {
     "algorithm": "sha256",
-    "hash": "089b24a486dc05018bc202ee0b334c23b753fcc5c1778867762a8f5c0c7887f8"
+    "hash": "66786ab58a41c220471b1c7510cedf76c15d997d9dab3e196d4ae96e32595893"
   },
   "entries": [
     {
@@ -15,6 +15,39 @@
         {
           "provider": "claude-code",
           "session": "3ba03371-def6-480a-a542-8f0d26d6f16d"
+        }
+      ]
+    },
+    {
+      "anchor": "Phase 2: Triage the whole backlog, group it, then pick",
+      "rationale": "ai-dossier#1411 requires auditable backlog grouping, eligibility checks and comparable cycle costs to avoid invalid proposals and lost triage reports.",
+      "created_at": "2026-12-22T08:29:11.036Z",
+      "evidence": [
+        {
+          "provider": "codex",
+          "session": "01a2980d-d6bc-7433-a30e-413ee0fb0ea2"
+        }
+      ]
+    },
+    {
+      "anchor": "Phase 6: Cycle close",
+      "rationale": "ai-dossier#1411 requires auditable backlog grouping, eligibility checks and comparable cycle costs to avoid invalid proposals and lost triage reports.",
+      "created_at": "2026-12-22T08:29:11.641Z",
+      "evidence": [
+        {
+          "provider": "codex",
+          "session": "01a2980d-d6bc-7433-a30e-413ee0fb0ea2"
+        }
+      ]
+    },
+    {
+      "anchor": "Phase 7: Lessons learned (every `lessons_interval_hours`)",
+      "rationale": "ai-dossier#1411 requires auditable backlog grouping, eligibility checks and comparable cycle costs to avoid invalid proposals and lost triage reports.",
+      "created_at": "2026-12-22T08:29:12.229Z",
+      "evidence": [
+        {
+          "provider": "codex",
+          "session": "01a2980d-d6bc-7433-a30e-413ee0fb0ea2"
         }
       ]
     }
