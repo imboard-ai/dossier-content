@@ -1,10 +1,10 @@
 {
   "evidence_schema_version": "1.0.0",
   "dossier": "imboard-ai/git/autopilot-loop",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "checksum": {
     "algorithm": "sha256",
-    "hash": "66786ab58a41c220471b1c7510cedf76c15d997d9dab3e196d4ae96e32595893"
+    "hash": "e1de94dc1e923d6d9594312202602c3cdd6fd0fc89e38d3310f36e1d107a0433"
   },
   "entries": [
     {
