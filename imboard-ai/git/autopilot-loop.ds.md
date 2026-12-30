@@ -4,10 +4,10 @@ description: 'Progress a repository''s GitHub backlog unattended for hours: each
 metadata:
   dossier.dossier_schema_version: '1.0.0'
   dossier.title: 'Autopilot Loop — Unattended, Budget-Gated Backlog Orchestration'
-  dossier.version: '1.5.0'
+  dossier.version: '1.6.0'
   dossier.protocol_version: '"1.0"'
   dossier.status: 'Draft'
-  dossier.last_updated: '2026-12-22'
+  dossier.last_updated: '2026-12-30'
   dossier.objective: 'Progress a repository''s GitHub backlog unattended for hours: each self-paced cycle checks a usage budget, picks the highest-value unit of work, dispatches cheaper worker agents that take it to a green-CI PR, reviews and merges it as the orchestrator, verifies releases, files follow-ups, and logs every cycle to a pinned tracking issue that doubles as the owner''s steering channel'
   dossier.category: '["development"]'
   dossier.tags: '["github","autonomous","orchestration","loop","autopilot","budget","observability","review","full-cycle"]'
@@ -18,8 +18,8 @@ metadata:
   dossier.inputs: '{"optional":[{"default":40,"description":"Stop the loop when the weekly (7-day) model usage reaches this percentage. The meter is usually account-wide, so other sessions count too.","name":"budget_cap_percent","type":"number"},{"default":85,"description":"When the short (e.g. 5-hour) usage window reaches this percentage, wait for its reset instead of stopping.","name":"short_window_pause_percent","type":"number"},{"description":"Shell command that prints current usage percentages (weekly and short window). If absent or failing, the loop must NOT dispatch new work until a reading succeeds.","example":"python3 ~/projects/general/ai-usage/ai-usage.py --no-cache","name":"usage_command","type":"string"},{"default":"merge","description":"What the loop may do without asking: ''pr'' (open PRs only), ''merge'' (merge after green CI + orchestrator review), ''release'' (merge and let releases publish). The owner sets this at kickoff.","name":"authority","type":"string"},{"default":"sonnet","description":"Model for worker subagents that implement issues. The orchestrator itself should be the strongest available model; workers can be a cheaper tier.","name":"worker_model","type":"string"},{"default":2,"description":"Concurrent worker units per cycle. Review time, not tokens, is the real bottleneck: 2 is the sustainable default; raise only for trivially reviewable work.","name":"max_parallel_workers","type":"number"},{"default":6,"description":"Run an independent lessons-learned review every N hours of loop time.","name":"lessons_interval_hours","type":"number"},{"description":"Existing issue number to use as the loop''s log/steering channel. If omitted, the loop creates and pins one.","name":"log_issue","type":"number"},{"default":"user-interaction-needed","description":"Label for issues blocked on something only the owner can do (accounts, secrets, purchases, external settings).","name":"owner_action_label","type":"string"},{"default":"sonnet","description":"Model for the per-cycle backlog triage subagent (labels every open issue P0–P3, flags overlaps and already-resolved items, emits a ranked queue). Cheap tier is fine; the orchestrator reviews its labels.","name":"triage_model","type":"string"},{"default":"P0-critical,P1-high,P2-medium,P3-low","description":"Priority label names, highest first. Created at kickoff if missing.","name":"priority_labels","type":"string"}],"required":[{"description":"GitHub repository to work on, as owner/name. The local checkout must be the current working directory (or its parent for nested layouts).","example":"imboard-ai/ai-dossier","name":"repo","type":"string"}]}'
   dossier.outputs: '{"files":[]}'
   dossier.authors: '[{"name":"Yuval Dimnik"}]'
-  dossier.checksum: '{"algorithm":"sha256","hash":"66786ab58a41c220471b1c7510cedf76c15d997d9dab3e196d4ae96e32595893"}'
-  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","key_id":"imboard-ai","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"y3nRdQt6ZgZsU1Z61Nivc7BP0UtGh83cZC22YuRaaZzbWkC7V99n5uyxHWEv2qu7LpUvO+3KSVkjePgvYqdpBg==","signed_at":"2026-12-22T08:37:01.229Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
+  dossier.checksum: '{"algorithm":"sha256","hash":"e1de94dc1e923d6d9594312202602c3cdd6fd0fc89e38d3310f36e1d107a0433"}'
+  dossier.signature: '{"algorithm":"ed25519","covers":"spec-frontmatter+body","key_id":"imboard-ai","public_key":"m97FPrnq/zKlQArLvJl3bTZCUMWWpp/d0UJ/OfUKZeE=","signature":"dMRRYfu5SqX/NCTNv83Tu3AQMBGep2p2kOaasXBELDvPfgYXI79X3pMeSxlK3WPAxiPfbPSYhYNEutzDARHGCg==","signed_at":"2026-12-30T21:40:28.174Z","signed_by":"Yuval Dimnik <yuval.dimnik@gmail.com>"}'
 ---
 
 # Autopilot Loop — Unattended, Budget-Gated Backlog Orchestration
@@ -147,11 +147,26 @@ After your PR is merged: stop. No further edits (open a new PR only if asked).
 Read the registry / source packages as truth, never snapshot copies (e.g. examples/).
 <issue-specific scope, acceptance, real-data verification, version-bump rules>
 Constraints: other workers are editing <paths> — stay out. Check open PRs.
+How to weigh this brief:
+- Binding: the owner's directions, the repo's agent instructions, the single-issue
+  procedure, permission denials, and the rules above on merging, drafts, worktrees
+  and other actors' files and processes. Approval and safety limits always hold.
+- Everything else an agent wrote (what the code does, what won't work, what isn't
+  needed) is a note from when it was written. Check it against the code. If it is
+  wrong, do what the issue needs and say so in the PR.
+- If a limit in this brief stops an acceptance criterion or a check the procedure
+  asks for, don't drop that work silently: tell the orchestrator which limit and
+  what it blocks, and carry on with the rest.
+- Routine steps that are easy to undo (a re-run, an extra commit on your own
+  branch) need no one's approval, unless a rule above says otherwise.
+- The final report names every check or part of the issue you left out, and why.
 Final report: PR URL, CI status, per-item outcome, test evidence, review findings
 + dispositions, release on merge, follow-ups, worktree path, git-status confirmation.
 ```
 
 Put the owner's constraints (don't restart shared daemons, don't publish without the recipe, etc.) in every prompt; workers don't inherit the orchestrator's context.
+
+**Give every limit you add its source and reason**: "owner, <link>", "AGENTS.md", or "loop: <reason>, until <condition>". Workers follow limits literally, so one without a reason outlives its cause and blocks work nobody meant to block. A shared brief file follows the same rules. Drop a loop-made limit when its reason is gone. A limit from the owner, or one that guards against harm that is hard to undo, ends only at the owner's word.
 
 ## Phase 4: Relay review reports (harness gap)
 
@@ -170,6 +185,7 @@ For every PR a worker reports ready:
    - **A new trust/validation check is traced through EVERY reader of that data**, including prompt-driven readers (dossiers, scripts) and not just the code. Missing one reader is the most common security gap.
    - **Scoring, parsing and security features get ≥5 adversarial inputs** before merge (bypasses, not just happy paths).
    - Behaviour changes that could hit other actors (new refusals, schema bumps, changed defaults) are noted in the cycle log.
+   - Anything the worker's report lists as left out is accepted with a reason, filed, or sent back.
    - Claims about "it works on this repo" are verified on this repo (e.g. a merge-mechanism fix that doesn't fire on a repo with native auto-merge enabled).
 3b. **Mark ready only now (imboard-ai/imboard-monorepo#5499).** Worker PRs stay drafts until the orchestrator's review is finished and every fix it asked for is pushed and green: paid reviewers that skip drafts (an LLM security reviewer, Claude Approvals) then judge the final diff once. `gh pr ready <n>`, confirm `isDraft=false`, then wait for the checks that run only on ready PRs before merging. Don't push after this unless one of them fails. **Never mark a PR ready that changes a review-policy file** (`.claude/approvals.yml`, `.claude/classifiers/**`, or a path the repo's agent instructions name): leave it a draft, file an owner-action item naming the PR, and move on.
 4. **Merge** (per `authority`) and **confirm GitHub reports `MERGED`** before touching the worktree. Merges get refused when main moves under a PR (the PR goes `DIRTY`). Removing the worktree then strands the worker. Use a helper that:
@@ -229,6 +245,7 @@ Anything only the owner can do becomes an issue labelled `owner_action_label` wi
 17. Remove a worktree only after the PR is confirmed `MERGED`. Stop each worker once its work is merged or closed.
 18. Worker PRs open as drafts; only the orchestrator marks them ready, after its review and fixes, never for a review-policy PR. A draft left at cycle close is listed in the cycle log with why (#5499).
 19. Group before you rank. Overlap between issues is a chance to share a PR first, and an ordering constraint second. An urgent fix never waits for its group.
+20. Limits an agent wrote are notes with a reason, not rules forever. Owner, safety and approval limits are not notes. Work left out is always named, never dropped silently.
 
 ## Verification checklist
 
